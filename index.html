@@ -51,6 +51,17 @@
       <thead><tr><th>Asset</th><th>Kurs (€)</th><th>Bestand</th><th>Wert</th><th>Handeln</th></tr></thead>
       <tbody></tbody>
     </table>
+    <p class="hint">Tipp: Auf einen Asset-Namen klicken, um den Kursverlauf zu sehen.</p>
+  </section>
+
+  <section class="card" id="asset-card" hidden>
+    <div class="card-head">
+      <h2 id="asset-title">Kursverlauf</h2>
+      <button id="asset-close" aria-label="Kursverlauf schließen">✕</button>
+    </div>
+    <div class="range-switch" id="asset-ranges"></div>
+    <div id="asset-chart" class="chart-wrap"></div>
+    <p class="hint" id="asset-note"></p>
   </section>
 
   <section class="card">

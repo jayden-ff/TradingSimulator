@@ -34,5 +34,12 @@ button.danger { background: transparent; border-color: #991b1b; color: #f87171; 
 .chart .axis { fill: #94a3b8; font-size: 11px; }
 .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.85rem; color: #cbd5e1; margin-top: 0.25rem; }
 .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 0.35rem; border-radius: 2px; }
+.asset-link { background: none; border: none; padding: 0; color: #e2e8f0; font-weight: bold; font-size: 1rem; text-decoration: underline dotted #64748b; text-underline-offset: 3px; }
+.asset-link:hover { background: none; color: #93c5fd; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.card-head h2 { margin-bottom: 0.75rem; }
+.range-switch { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+.range-switch button.active { background: #2563eb; border-color: #2563eb; }
+[hidden] { display: none !important; }
 footer { text-align: center; color: #64748b; font-size: 0.85rem; padding: 0 1rem 2rem; }
 @media (max-width: 600px) { th:nth-child(4), td:nth-child(4) { display: none; } }

@@ -230,6 +230,102 @@ function renderPortfolioChart() {
     lineChart(series, { baseline: START_CAPITAL, ariaLabel: "Portfolio-Verlauf beider Spieler" });
 }
 
+// ---------- Kursverlauf pro Asset ----------
+
+const CHART_RANGES = [
+  { days: 1,  label: "24 Std." },
+  { days: 7,  label: "7 Tage" },
+  { days: 30, label: "30 Tage" },
+];
+const assetChartCache = {}; // "id|days" -> { at, points }
+let selectedAsset = null;
+let selectedDays = 7;
+
+// Kleiner deterministischer Zufallsgenerator (gleiches Asset + gleicher Tag = gleicher Verlauf)
+function seededRandom(seedStr) {
+  let h = 2166136261;
+  for (const c of seedStr) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return () => {
+    h += 0x6D2B79F5;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Simulierter Verlauf aus den Fallback-Daten: stündlicher Random Walk über
+// 30 Tage, der genau beim aktuellen (Fallback-)Preis endet. Keine echten Kurse!
+function fallbackSeries(asset, days) {
+  const hourMs = 3600 * 1000;
+  const end = Math.floor(Date.now() / hourMs) * hourMs;
+  const rnd = seededRandom(asset.symbol + new Date(end).toDateString());
+  const vol = asset.type === "crypto" ? 0.008 : 0.004;
+  const endPrice = (prices[asset.symbol] && prices[asset.symbol].price) || asset.fallback;
+  const n = 30 * 24;
+  const vals = [endPrice];
+  for (let i = 1; i <= n; i++) {
+    const r = (rnd() - 0.5) * 2 * vol;
+    vals.unshift(vals[0] / (1 + r));
+  }
+  const pts = vals.map((v, i) => ({ t: end - (n - i) * hourMs, v }));
+  return pts.slice(pts.length - (days * 24 + 1));
+}
+
+async function cryptoSeries(asset, days) {
+  const key = asset.coingecko + "|" + days;
+  const cached = assetChartCache[key];
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.points;
+  const res = await fetch(`https://api.coingecko.com/api/v3/coins/${asset.coingecko}/market_chart?vs_currency=eur&days=${days}`);
+  if (!res.ok) throw new Error("CoinGecko HTTP " + res.status);
+  const data = await res.json();
+  if (!data.prices || data.prices.length < 2) throw new Error("CoinGecko: keine Verlaufsdaten");
+  const points = data.prices.map(([t, v]) => ({ t, v }));
+  assetChartCache[key] = { at: Date.now(), points };
+  return points;
+}
+
+function selectAsset(symbol) {
+  selectedAsset = ASSETS.find(a => a.symbol === symbol) || null;
+  const card = document.getElementById("asset-card");
+  card.hidden = !selectedAsset;
+  if (!selectedAsset) return;
+  renderAssetChart();
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function renderAssetChart() {
+  const a = selectedAsset;
+  if (!a) return;
+  document.getElementById("asset-title").textContent = `Kursverlauf: ${a.name} (${a.symbol})`;
+  document.getElementById("asset-ranges").innerHTML = CHART_RANGES.map(r =>
+    `<button data-days="${r.days}" class="${r.days === selectedDays ? "active" : ""}">${r.label}</button>`).join("");
+  const chartEl = document.getElementById("asset-chart");
+  const noteEl = document.getElementById("asset-note");
+  const days = selectedDays;
+  let points, note;
+  if (a.type === "crypto") {
+    chartEl.innerHTML = `<p class="hint">Verlauf wird geladen …</p>`;
+    try {
+      points = await cryptoSeries(a, days);
+      note = "Echte Verlaufswerte von CoinGecko (EUR).";
+    } catch (e) {
+      console.warn("Kursverlauf fehlgeschlagen:", e);
+      points = fallbackSeries(a, days);
+      note = "CoinGecko nicht erreichbar – simulierter Verlauf aus den Fallback-Daten (keine echten Kurse).";
+    }
+    if (selectedAsset !== a || selectedDays !== days) return; // inzwischen umgeschaltet
+  } else {
+    points = fallbackSeries(a, days);
+    note = "Aktien: simulierter Verlauf aus den Fallback-Daten (keine echten Kurse), endet beim aktuellen Preis.";
+  }
+  const first = points[0].v, last = points[points.length - 1].v;
+  const change = (last - first) / first * 100;
+  chartEl.innerHTML = lineChart([{ label: a.name, color: change >= 0 ? "#4ade80" : "#f87171", points }],
+    { valueFmt: fmtPrice, ariaLabel: `Kursverlauf ${a.name}` });
+  noteEl.innerHTML = `<span class="${change >= 0 ? "pos" : "neg"}">${change >= 0 ? "+" : ""}${change.toFixed(2).replace(".", ",")} %</span> im Zeitraum. ${note}`;
+}
+
 // ---------- Handeln ----------
 
 function trade(symbol, qty, side) {
@@ -297,7 +393,7 @@ function render() {
     const pr = prices[a.symbol] || { price: a.fallback, live: false };
     const held = p.holdings[a.symbol] || 0;
     return `<tr>
-      <td><strong>${a.name}</strong><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
+      <td><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
       <td>${fmtPrice(pr.price)}</td>
       <td>${held}</td>
       <td>${fmtEUR(held * pr.price)}</td>
@@ -308,13 +404,6 @@ function render() {
       </td>
     </tr>`;
   }).join("");
-
-  document.querySelectorAll("#market button.buy, #market button.sell").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const qty = parseInt(document.getElementById(`qty-${btn.dataset.symbol}`).value, 10);
-      trade(btn.dataset.symbol, qty, btn.dataset.side);
-    });
-  });
 
   renderPortfolioChart();
 
@@ -328,6 +417,22 @@ function render() {
 
 document.getElementById("btn-p1").addEventListener("click", () => { currentPlayer = "p1"; saveState(); render(); });
 document.getElementById("btn-p2").addEventListener("click", () => { currentPlayer = "p2"; saveState(); render(); });
+document.querySelector("#market tbody").addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.asset) { selectAsset(btn.dataset.asset); return; }
+  if (btn.dataset.side) {
+    const qty = parseInt(document.getElementById(`qty-${btn.dataset.symbol}`).value, 10);
+    trade(btn.dataset.symbol, qty, btn.dataset.side);
+  }
+});
+document.getElementById("asset-ranges").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-days]");
+  if (!btn) return;
+  selectedDays = parseInt(btn.dataset.days, 10);
+  renderAssetChart();
+});
+document.getElementById("asset-close").addEventListener("click", () => selectAsset(null));
 document.getElementById("refresh-btn").addEventListener("click", refreshPrices);
 document.getElementById("reset-btn").addEventListener("click", () => {
   if (!confirm(`Depot von ${PLAYERS[currentPlayer].label} wirklich zurücksetzen? Cash und Bestand gehen verloren.`)) return;

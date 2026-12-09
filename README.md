@@ -26,6 +26,14 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   Kursaktualisierung (höchstens ein Punkt pro Minute) im Browser gespeichert
   und als Linien-Chart angezeigt (eigenes SVG, keine Bibliothek). Bei mehr als
   600 Punkten werden ältere Punkte ausgedünnt.
+- **Kursverlauf pro Asset:** Klick auf einen Asset-Namen öffnet einen
+  Preis-Chart (24 Std. / 7 Tage / 30 Tage).
+  - Krypto: echte Verlaufswerte über CoinGecko
+    (`/coins/{id}/market_chart?vs_currency=eur&days=N`), 5 Minuten gecacht.
+  - Aktien: simulierter Verlauf aus den Fallback-Daten (deterministischer
+    Random Walk, der beim aktuellen Fallback-Preis endet) – klar als
+    „keine echten Kurse“ gekennzeichnet. Ist CoinGecko nicht erreichbar,
+    gilt das auch für Krypto.
 
 ## Kurse (Live-Preise)
 
