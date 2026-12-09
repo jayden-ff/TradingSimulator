@@ -384,30 +384,56 @@ function showMessage(text, kind = "error") {
   });
 }
 
-function trade(symbol, qty, side) {
+// Stückzahlen: Aktien nur ganze Stücke, Krypto in 0,01-Schritten
+const CRYPTO_STEP = 0.01;
+
+function round2(n) { return Math.round(n * 100) / 100; }
+
+function fmtQty(n) {
+  return n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+}
+
+// Eingabe als Dezimalzahl lesen, Komma oder Punkt als Dezimaltrennzeichen
+function parseQty(raw) {
+  const s = String(raw).trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d*\.?\d*$/.test(s) || s === "" || s === ".") return NaN;
+  return parseFloat(s);
+}
+
+function trade(symbol, rawQty, side) {
   showMessage("");
   const p = player();
   const price = prices[symbol].price;
-  qty = Math.floor(qty);
-  if (!qty || qty <= 0) { showMessage("Bitte eine Stückzahl über 0 eingeben."); return; }
   const asset = ASSETS.find(a => a.symbol === symbol);
+  let qty = parseQty(rawQty);
+  if (!(qty > 0)) { showMessage("Bitte eine gültige Stückzahl über 0 eingeben (z. B. 2 oder 0,05)."); return false; }
+  if (asset.type === "crypto") {
+    if (Math.abs(qty * 100 - Math.round(qty * 100)) > 1e-6) { showMessage(`Krypto ist nur in 0,01-Schritten handelbar (z. B. 0,01 ${asset.symbol}).`); return false; }
+    qty = round2(qty);
+  } else if (!Number.isInteger(qty)) {
+    showMessage(`Aktien gibt es nur als ganze Stücke – bitte eine ganze Zahl für ${asset.name} eingeben.`); return false;
+  }
 
   if (side === "buy") {
     const cost = qty * price;
-    if (cost > p.cash) { showMessage(`Kauf nicht möglich: Nicht genug Cash. ${qty} × ${asset.name} kosten ${fmtEUR(cost)}, ${PLAYERS[currentPlayer].label} hat ${fmtEUR(p.cash)}.`); return; }
+    if (cost > p.cash + 1e-9) {
+      const maxQty = asset.type === "crypto" ? Math.floor(p.cash / price / CRYPTO_STEP) * CRYPTO_STEP : Math.floor(p.cash / price);
+      showMessage(`Kauf nicht möglich: Nicht genug Cash. ${fmtQty(qty)} × ${asset.name} kosten ${fmtEUR(cost)}, ${PLAYERS[currentPlayer].label} hat ${fmtEUR(p.cash)} (reicht für höchstens ${fmtQty(maxQty)}).`);
+      return false;
+    }
     p.cash -= cost;
-    p.holdings[symbol] = (p.holdings[symbol] || 0) + qty;
-    addLog(p, `Kauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(cost)})`);
-    showMessage(`Gekauft: ${qty} × ${asset.name} für ${fmtEUR(cost)}.`, "ok");
+    p.holdings[symbol] = round2((p.holdings[symbol] || 0) + qty);
+    addLog(p, `Kauf: ${fmtQty(qty)} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(cost)})`);
+    showMessage(`Gekauft: ${fmtQty(qty)} × ${asset.name} für ${fmtEUR(cost)}.`, "ok");
   } else {
     const held = p.holdings[symbol] || 0;
-    if (qty > held) { showMessage(held ? `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} hat nur ${held} Stück ${asset.name}.` : `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} besitzt keine ${asset.name}.`); return; }
+    if (qty > held + 1e-9) { showMessage(held ? `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} hat nur ${fmtQty(held)} Stück ${asset.name}.` : `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} besitzt keine ${asset.name}.`); return false; }
     const revenue = qty * price;
     p.cash += revenue;
-    p.holdings[symbol] = held - qty;
-    if (p.holdings[symbol] === 0) delete p.holdings[symbol];
-    addLog(p, `Verkauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(revenue)})`);
-    showMessage(`Verkauft: ${qty} × ${asset.name} für ${fmtEUR(revenue)}.`, "ok");
+    p.holdings[symbol] = round2(held - qty);
+    if (p.holdings[symbol] <= 0) delete p.holdings[symbol];
+    addLog(p, `Verkauf: ${fmtQty(qty)} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(revenue)})`);
+    showMessage(`Verkauft: ${fmtQty(qty)} × ${asset.name} für ${fmtEUR(revenue)}.`, "ok");
   }
   saveState();
   render();
@@ -485,10 +511,11 @@ function renderMarket() {
     return `<tr>
       <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
       <td class="c-price">${fmtPrice(pr.price)}</td>
-      <td class="c-held" data-label="Bestand">${held}</td>
+      <td class="c-held" data-label="Bestand">${fmtQty(held)}</td>
       <td class="c-value" data-label="Wert">${fmtEUR(held * pr.price)}</td>
       <td class="c-trade">
-        <input type="number" min="1" value="${qtys["qty-" + a.symbol] || 1}" class="qty" id="qty-${a.symbol}" aria-label="Stückzahl ${a.symbol}">
+        <input type="text" inputmode="decimal" value="${qtys["qty-" + a.symbol] || 1}" class="qty" id="qty-${a.symbol}"
+          aria-label="Stückzahl ${a.symbol}" title="${a.type === "crypto" ? "Krypto: Bruchteile in 0,01-Schritten, z. B. 0,05" : "Aktien: nur ganze Stücke"}">
         <button class="buy" data-symbol="${a.symbol}" data-side="buy">Kaufen</button>
         <button class="sell" data-symbol="${a.symbol}" data-side="sell">Verkaufen</button>
       </td>
@@ -505,8 +532,7 @@ document.querySelector("#market tbody").addEventListener("click", e => {
   if (!btn) return;
   if (btn.dataset.asset) { selectAsset(btn.dataset.asset); return; }
   if (btn.dataset.side) {
-    const qty = parseInt(document.getElementById(`qty-${btn.dataset.symbol}`).value, 10);
-    trade(btn.dataset.symbol, qty, btn.dataset.side);
+    trade(btn.dataset.symbol, document.getElementById(`qty-${btn.dataset.symbol}`).value, btn.dataset.side);
   }
 });
 document.getElementById("overview-card").addEventListener("click", e => {

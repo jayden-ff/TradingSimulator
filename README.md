@@ -16,6 +16,10 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 - Handelbar:
   - Aktien: Apple (AAPL), Tesla (TSLA), Nvidia (NVDA), Telekom (DTE.DE), SAP (SAP.DE)
   - Krypto: Bitcoin (BTC), Ethereum (ETH), Solana (SOL)
+- Aktien werden nur in ganzen Stücken gehandelt, Krypto in Bruchteilen
+  (0,01-Schritte, z. B. 0,05 BTC; Komma oder Punkt als Dezimaltrennzeichen).
+- Fehler (zu wenig Cash, kein Bestand, ungültige Stückzahl) und erfolgreiche
+  Trades werden als Meldung direkt in der Seite angezeigt (keine Pop-ups).
 - Die Rangliste vergleicht den Gesamtwert (Cash + Depotwert) beider Spieler.
 - Trade-Log zeigt die letzten Trades des aktiven Spielers.
 - „Depot zurücksetzen“ setzt den aktiven Spieler wieder auf 10.000 €.
