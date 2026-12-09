@@ -1,0 +1,245 @@
+// TradingSimulator – Jayden vs. Mohammed
+// Fake-Geld (10.000 € Startkapital pro Spieler), echte Kurse wo möglich.
+// Krypto: CoinGecko Simple Price API (EUR). Aktien: Stooq CSV (Versuch –
+// Stand 09.12.2026 ist Stooq per Browser-Fetch blockiert: q/l/ liefert 404,
+// q/d/l/ verlangt eine JS-Bot-Prüfung. Aktien fallen daher fast immer auf
+// die Fallback-Preise zurück. Das wird in der Statuszeile angezeigt.
+// Fallback-Preise: Stand 09.12.2026 (Krypto live von CoinGecko, Aktien aus
+// Finnhub/Bitpanda-Kursen desselben Tages, USD→EUR ca. 0,92).
+
+const START_CAPITAL = 10000;
+const STORAGE_KEY = "trading-simulator-v1";
+
+const ASSETS = [
+  { symbol: "AAPL",   name: "Apple",    type: "stock",  stooq: "aapl.us", fallback: 325 },
+  { symbol: "TSLA",   name: "Tesla",    type: "stock",  stooq: "tsla.us", fallback: 335 },
+  { symbol: "NVDA",   name: "Nvidia",   type: "stock",  stooq: "nvda.us", fallback: 120 },
+  { symbol: "DTE.DE", name: "Telekom",  type: "stock",  stooq: "dte.de",  fallback: 26 },
+  { symbol: "SAP.DE", name: "SAP",      type: "stock",  stooq: "sap.de",  fallback: 191 },
+  { symbol: "BTC",    name: "Bitcoin",  type: "crypto", coingecko: "bitcoin",  fallback: 44678 },
+  { symbol: "ETH",    name: "Ethereum", type: "crypto", coingecko: "ethereum", fallback: 1328 },
+  { symbol: "SOL",    name: "Solana",   type: "crypto", coingecko: "solana",   fallback: 56 },
+];
+
+const PLAYERS = {
+  jayden:   { label: "Jayden" },
+  mohammed: { label: "Mohammed" },
+};
+
+let prices = {};          // symbol -> { price, live: bool }
+let state = loadState();
+let currentPlayer = state.current || "jayden";
+
+function defaultPlayer() {
+  return { cash: START_CAPITAL, holdings: {}, log: [] };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.players && parsed.players.jayden && parsed.players.mohammed) return parsed;
+    }
+  } catch (e) { /* kaputter Stand -> neu anfangen */ }
+  return { current: "jayden", players: { jayden: defaultPlayer(), mohammed: defaultPlayer() } };
+}
+
+function saveState() {
+  state.current = currentPlayer;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function fmtEUR(n) {
+  return n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+}
+
+function fmtPrice(n) {
+  return n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+}
+
+function player() { return state.players[currentPlayer]; }
+
+function holdingsValue(p) {
+  return Object.entries(p.holdings).reduce((sum, [sym, qty]) => {
+    const price = (prices[sym] && prices[sym].price) || ASSETS.find(a => a.symbol === sym).fallback;
+    return sum + qty * price;
+  }, 0);
+}
+
+function totalValue(p) { return p.cash + holdingsValue(p); }
+
+// ---------- Kurse ----------
+
+async function fetchCrypto() {
+  const ids = ASSETS.filter(a => a.type === "crypto").map(a => a.coingecko).join(",");
+  const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=eur`);
+  if (!res.ok) throw new Error("CoinGecko HTTP " + res.status);
+  const data = await res.json();
+  for (const a of ASSETS.filter(x => x.type === "crypto")) {
+    if (data[a.coingecko] && data[a.coingecko].eur) {
+      prices[a.symbol] = { price: data[a.coingecko].eur, live: true };
+    }
+  }
+}
+
+async function fetchStocks() {
+  // USD/EUR-Kurs für die US-Aktien (Stooq liefert US-Kurse in USD, DE-Kurse in EUR)
+  let eurPerUsd = 0.92;
+  try {
+    const fx = await fetch("https://api.frankfurter.app/latest?from=USD&to=EUR");
+    const fxData = await fx.json();
+    if (fxData.rates && fxData.rates.EUR) eurPerUsd = fxData.rates.EUR;
+  } catch (e) { /* Fallback-Kurs 0,86 bleibt */ }
+
+  const symbols = ASSETS.filter(a => a.type === "stock").map(a => a.stooq).join(",");
+  const res = await fetch(`https://stooq.com/q/l/?s=${symbols}&f=sd2t2ohlcv&h&e=csv`);
+  if (!res.ok) throw new Error("Stooq HTTP " + res.status);
+  const text = await res.text();
+  const lines = text.trim().split("\n").slice(1); // Kopfzeile weg
+  for (const line of lines) {
+    const cols = line.split(",");
+    const sym = (cols[0] || "").toUpperCase(); // z.B. AAPL.US
+    const close = parseFloat(cols[6]);
+    if (!sym || isNaN(close)) continue;
+    const asset = ASSETS.find(a => a.stooq.toUpperCase() === sym);
+    if (!asset) continue;
+    const priceEUR = asset.stooq.endsWith(".us") ? close * eurPerUsd : close;
+    prices[asset.symbol] = { price: priceEUR, live: true };
+  }
+}
+
+async function refreshPrices() {
+  const statusEl = document.getElementById("price-status");
+  let liveCrypto = false, liveStocks = false;
+  try { await fetchCrypto(); liveCrypto = true; } catch (e) { console.warn("Krypto-Kurse fehlgeschlagen:", e); }
+  try { await fetchStocks(); liveStocks = true; } catch (e) { console.warn("Aktien-Kurse fehlgeschlagen:", e); }
+
+  // Fallback für alles, was nicht live kam
+  for (const a of ASSETS) {
+    if (!prices[a.symbol]) prices[a.symbol] = { price: a.fallback, live: false };
+  }
+
+  const liveCount = Object.values(prices).filter(p => p.live).length;
+  const now = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  if (liveCount === ASSETS.length) {
+    statusEl.textContent = `Alle Kurse live (Stand ${now} Uhr).`;
+  } else if (liveCount === 0) {
+    statusEl.textContent = `Keine Live-Kurse erreichbar (Stand ${now} Uhr) – es werden Fallback-Preise gezeigt.`;
+  } else {
+    const missing = ASSETS.filter(a => !prices[a.symbol].live).map(a => a.symbol).join(", ");
+    statusEl.textContent = `Teilweise live (Stand ${now} Uhr). Fallback-Preise bei: ${missing}.`;
+  }
+  render();
+}
+
+// ---------- Handeln ----------
+
+function trade(symbol, qty, side) {
+  const p = player();
+  const price = prices[symbol].price;
+  qty = Math.floor(qty);
+  if (!qty || qty <= 0) { alert("Bitte eine Stückzahl über 0 eingeben."); return; }
+  const asset = ASSETS.find(a => a.symbol === symbol);
+
+  if (side === "buy") {
+    const cost = qty * price;
+    if (cost > p.cash) { alert(`Nicht genug Cash. ${qty} × ${asset.name} kosten ${fmtEUR(cost)}, du hast ${fmtEUR(p.cash)}.`); return; }
+    p.cash -= cost;
+    p.holdings[symbol] = (p.holdings[symbol] || 0) + qty;
+    addLog(p, `Kauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(cost)})`);
+  } else {
+    const held = p.holdings[symbol] || 0;
+    if (qty > held) { alert(`Du hast nur ${held} Stück ${asset.name}.`); return; }
+    const revenue = qty * price;
+    p.cash += revenue;
+    p.holdings[symbol] = held - qty;
+    if (p.holdings[symbol] === 0) delete p.holdings[symbol];
+    addLog(p, `Verkauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(revenue)})`);
+  }
+  saveState();
+  render();
+}
+
+function addLog(p, text) {
+  const time = new Date().toLocaleString("de-DE");
+  p.log.unshift(`${time} Uhr – ${text}`);
+  p.log = p.log.slice(0, 100);
+}
+
+// ---------- Anzeige ----------
+
+function render() {
+  const p = player();
+  const hv = holdingsValue(p);
+  const total = p.cash + hv;
+  const pnl = total - START_CAPITAL;
+
+  document.getElementById("cash").textContent = fmtEUR(p.cash);
+  document.getElementById("holdings-value").textContent = fmtEUR(hv);
+  document.getElementById("total-value").textContent = fmtEUR(total);
+  const pnlEl = document.getElementById("pnl");
+  pnlEl.textContent = (pnl >= 0 ? "+" : "") + fmtEUR(pnl);
+  pnlEl.className = "value " + (pnl >= 0 ? "pos" : "neg");
+
+  document.getElementById("btn-jayden").classList.toggle("active", currentPlayer === "jayden");
+  document.getElementById("btn-mohammed").classList.toggle("active", currentPlayer === "mohammed");
+
+  // Rangliste
+  const rows = Object.keys(PLAYERS).map(key => {
+    const pl = state.players[key];
+    const t = totalValue(pl);
+    return { key, label: PLAYERS[key].label, total: t, pnl: t - START_CAPITAL };
+  }).sort((a, b) => b.total - a.total);
+  document.querySelector("#leaderboard tbody").innerHTML = rows.map((r, i) =>
+    `<tr><td>${i + 1}</td><td>${r.label}${r.key === currentPlayer ? " (du)" : ""}</td><td>${fmtEUR(r.total)}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.pnl >= 0 ? "+" : ""}${fmtEUR(r.pnl)}</td></tr>`
+  ).join("");
+
+  // Markt
+  document.querySelector("#market tbody").innerHTML = ASSETS.map(a => {
+    const pr = prices[a.symbol] || { price: a.fallback, live: false };
+    const held = p.holdings[a.symbol] || 0;
+    return `<tr>
+      <td><strong>${a.name}</strong><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
+      <td>${fmtPrice(pr.price)}</td>
+      <td>${held}</td>
+      <td>${fmtEUR(held * pr.price)}</td>
+      <td>
+        <input type="number" min="1" value="1" class="qty" id="qty-${a.symbol}" aria-label="Stückzahl ${a.symbol}">
+        <button class="buy" data-symbol="${a.symbol}" data-side="buy">Kaufen</button>
+        <button class="sell" data-symbol="${a.symbol}" data-side="sell">Verkaufen</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  document.querySelectorAll("#market button.buy, #market button.sell").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const qty = parseInt(document.getElementById(`qty-${btn.dataset.symbol}`).value, 10);
+      trade(btn.dataset.symbol, qty, btn.dataset.side);
+    });
+  });
+
+  // Trade-Log
+  const logEl = document.getElementById("trade-log");
+  logEl.innerHTML = p.log.map(entry => `<li>${entry}</li>`).join("");
+  document.getElementById("log-empty").style.display = p.log.length ? "none" : "block";
+}
+
+// ---------- Events ----------
+
+document.getElementById("btn-jayden").addEventListener("click", () => { currentPlayer = "jayden"; saveState(); render(); });
+document.getElementById("btn-mohammed").addEventListener("click", () => { currentPlayer = "mohammed"; saveState(); render(); });
+document.getElementById("refresh-btn").addEventListener("click", refreshPrices);
+document.getElementById("reset-btn").addEventListener("click", () => {
+  if (!confirm(`Depot von ${PLAYERS[currentPlayer].label} wirklich zurücksetzen? Cash und Bestand gehen verloren.`)) return;
+  state.players[currentPlayer] = defaultPlayer();
+  saveState();
+  render();
+});
+
+// Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
+for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
+saveState();
+render();
+refreshPrices();
+setInterval(refreshPrices, 60 * 1000);

@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; }
+header { text-align: center; padding: 2rem 1rem 1rem; }
+header h1 { margin: 0; font-size: 2rem; }
+.subtitle { color: #94a3b8; margin: 0.25rem 0 0; }
+main { max-width: 900px; margin: 0 auto; padding: 0 1rem 2rem; display: grid; gap: 1rem; }
+.card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1rem 1.25rem; }
+.card h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+.hint { color: #94a3b8; font-size: 0.9rem; }
+.player-switch { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+.player-btn { flex: 1; padding: 0.6rem; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 1rem; }
+.player-btn.active { background: #2563eb; border-color: #2563eb; font-weight: bold; }
+.balance { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.balance .label { display: block; color: #94a3b8; font-size: 0.85rem; }
+.balance .value { font-size: 1.25rem; font-weight: bold; }
+.balance .value.big { color: #4ade80; }
+.pos { color: #4ade80; }
+.neg { color: #f87171; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.5rem 0.25rem; text-align: left; border-bottom: 1px solid #334155; }
+th { color: #94a3b8; font-size: 0.85rem; }
+td .qty { width: 64px; padding: 0.3rem; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; }
+button { padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid #475569; background: #334155; color: #e2e8f0; cursor: pointer; }
+button:hover { background: #475569; }
+button.buy { background: #166534; border-color: #166534; }
+button.sell { background: #991b1b; border-color: #991b1b; }
+button.danger { background: transparent; border-color: #991b1b; color: #f87171; }
+#trade-log { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; }
+#trade-log li { padding: 0.35rem 0; border-bottom: 1px solid #334155; font-size: 0.95rem; }
+footer { text-align: center; color: #64748b; font-size: 0.85rem; padding: 0 1rem 2rem; }
+@media (max-width: 600px) { th:nth-child(4), td:nth-child(4) { display: none; } }

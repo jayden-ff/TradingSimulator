@@ -1,0 +1,58 @@
+# TradingSimulator – Jayden vs. Mohammed
+
+Einfache Single-Page-Web-App (kein Build-Schritt, läuft direkt auf GitHub Pages).
+Fake-Geld, echte Kurse – wer macht mehr draus?
+
+## Start
+
+Einfach `index.html` im Browser öffnen oder das Repo auf GitHub Pages
+veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
+
+## Spielregeln
+
+- Jeder Spieler startet mit **10.000 € Fake-Geld**.
+- Spielerwechsel oben auf der Seite (Jayden / Mohammed). Jeder hat sein
+  eigenes Depot, gespeichert im Browser (localStorage).
+- Handelbar:
+  - Aktien: Apple (AAPL), Tesla (TSLA), Nvidia (NVDA), Telekom (DTE.DE), SAP (SAP.DE)
+  - Krypto: Bitcoin (BTC), Ethereum (ETH), Solana (SOL)
+- Die Rangliste vergleicht den Gesamtwert (Cash + Depotwert) beider Spieler.
+- Trade-Log zeigt die letzten Trades des aktiven Spielers.
+- „Depot zurücksetzen“ setzt den aktiven Spieler wieder auf 10.000 €.
+
+## Kurse (Live-Preise)
+
+- **Krypto:** CoinGecko Simple Price API (`api.coingecko.com`, EUR, kein Key nötig).
+  Erlaubt CORS, funktioniert auf GitHub Pages.
+- **Aktien:** Stooq CSV (`stooq.com/q/l/`, Schlusskurse). US-Kurse (USD) werden
+  mit dem Tageskurs der Frankfurter API (`api.frankfurter.app`) nach EUR
+  umgerechnet (Fallback 0,92 €/US-$).
+- Kurse aktualisieren sich alle **60 Sekunden**, plus Button „Jetzt aktualisieren“.
+
+## Einschränkungen bei den Live-Preisen (wichtig)
+
+- **Stooq ist Stand 09.12.2026 per Browser-Fetch praktisch blockiert:**
+  `q/l/` liefert ein 404-HTML, `q/d/l/` verlangt eine JavaScript-Bot-Prüfung.
+  Der Aktien-Abruf schlägt daher fast immer fehl und die App zeigt die
+  **Fallback-Preise** (feste Werte in `app.js`, Stand 09.12.2026: AAPL 325 €,
+  TSLA 335 €, NVDA 120 €, DTE.DE 26 €, SAP.DE 191 €) und meldet das in der
+  Statuszeile („Fallback-Preise bei: …“). Die App bleibt trotzdem voll
+  spielbar, aber Aktienkurse bewegen sich dann nicht live. Eine kostenlose,
+  keylose Aktien-API mit CORS gibt es praktisch nicht (Yahoo Finance blockt
+  ebenfalls / liefert 429). Wer echte Live-Aktienkurse will, braucht einen
+  API-Key (z. B. Finnhub, Twelve Data, Alpha Vantage) und müsste `fetchStocks()`
+  in `app.js` entsprechend umbauen.
+- **CoinGecko Free:** ohne Key, Ratenlimit ca. 10–30 Anfragen/Minute. Bei
+  60-Sekunden-Intervall kein Problem, bei vielen Spielern gleichzeitig kann
+  der Abruf kurzzeitig fehlschlagen – dann greift ebenfalls der Fallback.
+  Getestet am 09.12.2026: BTC 44.678 €, ETH 1.328,45 €, SOL 55,93 € – live.
+- Alle Depots liegen nur im jeweiligen Browser (localStorage) – es gibt
+  (noch) keinen Server / kein gemeinsames Konto. Wer auf einem anderen Gerät
+  spielt, startet dort bei 10.000 €.
+
+## Dateien
+
+- `index.html` – Seite (Deutsch)
+- `style.css` – Design
+- `app.js` – Logik, Kurse, Depot, Rangliste
+- `README.md` – diese Datei
