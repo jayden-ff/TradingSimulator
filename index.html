@@ -112,7 +112,11 @@
   </section>
 
   <section class="card">
-    <h2>Trade-Log (alle Konten)</h2>
+    <h2>Trade-Log</h2>
+    <div class="range-switch" id="log-filter">
+      <button data-log="own" class="active">Meine Trades</button>
+      <button data-log="all">Alle Konten</button>
+    </div>
     <ul id="trade-log"></ul>
     <p class="hint" id="log-empty">Noch keine Trades.</p>
   </section>

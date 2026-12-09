@@ -100,6 +100,16 @@ function loadState() {
   } catch (e) { /* kaputter Stand -> neu anfangen */ }
   s.accounts = true;
   for (const id of Object.keys(ACCOUNTS)) if (!s.players[id]) s.players[id] = defaultPlayer();
+  // Alten Stand (Player 1 / Player 2) einmalig übernehmen: Player 1 -> Jayden, Player 2 -> Mohammed
+  if (s.legacy) {
+    const old = s.legacy;
+    const keys = Object.keys(old);
+    const p1 = old.p1 || old[keys[0]], p2 = old.p2 || old[keys[1]];
+    if (p1) s.players.jayden = p1;
+    if (p2) s.players.mohammed = p2;
+    delete s.legacy;
+    s.migratedAt = Date.now();
+  }
   return s;
 }
 
@@ -750,8 +760,10 @@ function render() {
   renderMarket();
   renderPortfolioChart();
 
-  // Gemeinsames Trade-Log aller Konten, neueste zuerst
+  // Trade-Log: eigenes Konto (Standard) oder alle Konten, neueste zuerst
+  document.querySelectorAll("#log-filter button").forEach(b => b.classList.toggle("active", b.dataset.log === logView));
   const entries = Object.keys(ACCOUNTS)
+    .filter(key => logView === "all" || key === currentPlayer)
     .flatMap(key => state.players[key].log.map(e => ({ ...e, key })))
     .sort((a, b) => b.t - a.t)
     .slice(0, 200);
@@ -804,6 +816,14 @@ function renderMarket() {
 }
 
 // ---------- Events ----------
+
+let logView = "own"; // "own" = nur eigenes Konto, "all" = alle Konten
+document.getElementById("log-filter").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-log]");
+  if (!btn) return;
+  logView = btn.dataset.log;
+  render();
+});
 
 // ---------- Login ----------
 
