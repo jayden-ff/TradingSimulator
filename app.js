@@ -9,6 +9,8 @@
 
 const START_CAPITAL = 10000;
 const STORAGE_KEY = "trading-simulator-v1";
+const HISTORY_MIN_GAP_MS = 60 * 1000; // höchstens ein Verlaufspunkt pro Minute
+const HISTORY_MAX_POINTS = 600;        // danach werden ältere Punkte ausgedünnt
 
 const ASSETS = [
   { symbol: "AAPL",   name: "Apple",    type: "stock",  stooq: "aapl.us", fallback: 325 },
@@ -31,7 +33,7 @@ let state = loadState();
 let currentPlayer = state.current || "p1";
 
 function defaultPlayer() {
-  return { cash: START_CAPITAL, holdings: {}, log: [] };
+  return { cash: START_CAPITAL, holdings: {}, log: [], history: [{ t: Date.now(), v: START_CAPITAL }] };
 }
 
 function loadState() {
@@ -51,6 +53,11 @@ function loadState() {
     }
   } catch (e) { /* kaputter Stand -> neu anfangen */ }
   return { current: "p1", players: { p1: defaultPlayer(), p2: defaultPlayer() } };
+}
+
+// Ältere Stände ohne Verlauf ergänzen
+for (const p of Object.values(state.players)) {
+  if (!Array.isArray(p.history)) p.history = [];
 }
 
 function saveState() {
@@ -138,7 +145,89 @@ async function refreshPrices() {
     const missing = ASSETS.filter(a => !prices[a.symbol].live).map(a => a.symbol).join(", ");
     statusEl.textContent = `Teilweise live (Stand ${now} Uhr). Fallback-Preise bei: ${missing}.`;
   }
+  recordHistory();
   render();
+}
+
+// ---------- Portfolio-Verlauf ----------
+
+function recordHistory() {
+  const now = Date.now();
+  for (const p of Object.values(state.players)) {
+    const v = Math.round(totalValue(p) * 100) / 100;
+    const last = p.history[p.history.length - 1];
+    if (last && now - last.t < HISTORY_MIN_GAP_MS) {
+      last.v = v; // innerhalb der Minute nur aktualisieren
+      continue;
+    }
+    p.history.push({ t: now, v });
+    if (p.history.length > HISTORY_MAX_POINTS) {
+      // ältere Hälfte ausdünnen (jeden zweiten Punkt behalten)
+      const half = Math.floor(p.history.length / 2);
+      p.history = p.history.slice(0, half).filter((_, i) => i % 2 === 0).concat(p.history.slice(half));
+    }
+  }
+  saveState();
+}
+
+// ---------- Charts (einfaches SVG, keine Bibliothek) ----------
+
+const CHART_COLORS = { p1: "#60a5fa", p2: "#f59e0b", asset: "#4ade80" };
+
+function fmtAxisTime(t, spanMs) {
+  const d = new Date(t);
+  if (spanMs < 36 * 3600 * 1000) return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+}
+
+// series: [{ label, color, width, points: [{ t, v }] }], opts: { baseline, valueFmt }
+function lineChart(series, opts = {}) {
+  const W = 640, H = 240, padL = 70, padR = 12, padT = 12, padB = 28;
+  const all = series.flatMap(s => s.points);
+  if (all.length < 2) return `<p class="hint">Noch zu wenige Datenpunkte für einen Chart.</p>`;
+  const fmt = opts.valueFmt || fmtEUR;
+  let tMin = Math.min(...all.map(p => p.t)), tMax = Math.max(...all.map(p => p.t));
+  let vMin = Math.min(...all.map(p => p.v)), vMax = Math.max(...all.map(p => p.v));
+  if (opts.baseline != null) { vMin = Math.min(vMin, opts.baseline); vMax = Math.max(vMax, opts.baseline); }
+  if (vMax === vMin) { vMax += Math.abs(vMax) * 0.01 || 1; vMin -= Math.abs(vMin) * 0.01 || 1; }
+  if (tMax === tMin) tMax = tMin + 1;
+  const pad = (vMax - vMin) * 0.08; vMin -= pad; vMax += pad;
+  const x = t => padL + (t - tMin) / (tMax - tMin) * (W - padL - padR);
+  const y = v => padT + (1 - (v - vMin) / (vMax - vMin)) * (H - padT - padB);
+
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${opts.ariaLabel || "Chart"}">`;
+  for (let i = 0; i <= 4; i++) {
+    const v = vMin + (vMax - vMin) * i / 4;
+    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`;
+    svg += `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" class="axis">${fmt(v)}</text>`;
+  }
+  if (opts.baseline != null) {
+    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(opts.baseline)}" y2="${y(opts.baseline)}" class="baseline"/>`;
+  }
+  const span = tMax - tMin;
+  svg += `<text x="${padL}" y="${H - 8}" class="axis">${fmtAxisTime(tMin, span)}</text>`;
+  svg += `<text x="${W - padR}" y="${H - 8}" text-anchor="end" class="axis">${fmtAxisTime(tMax, span)}</text>`;
+  for (const s of series) {
+    if (!s.points.length) continue;
+    const d = s.points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-linejoin="round"/>`;
+  }
+  svg += `</svg>`;
+  if (series.length > 1) {
+    svg += `<div class="legend">` + series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join("") + `</div>`;
+  }
+  return svg;
+}
+
+function renderPortfolioChart() {
+  const series = Object.keys(PLAYERS).map(key => ({
+    label: PLAYERS[key].label + (key === currentPlayer ? " (du)" : ""),
+    color: CHART_COLORS[key],
+    width: key === currentPlayer ? 3 : 1.5,
+    points: state.players[key].history,
+  }));
+  document.getElementById("portfolio-chart").innerHTML =
+    lineChart(series, { baseline: START_CAPITAL, ariaLabel: "Portfolio-Verlauf beider Spieler" });
 }
 
 // ---------- Handeln ----------
@@ -226,6 +315,8 @@ function render() {
       trade(btn.dataset.symbol, qty, btn.dataset.side);
     });
   });
+
+  renderPortfolioChart();
 
   // Trade-Log
   const logEl = document.getElementById("trade-log");

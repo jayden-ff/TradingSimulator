@@ -20,6 +20,13 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 - Trade-Log zeigt die letzten Trades des aktiven Spielers.
 - „Depot zurücksetzen“ setzt den aktiven Spieler wieder auf 10.000 €.
 
+## Funktionen
+
+- **Portfolio-Verlauf:** Der Gesamtwert beider Spieler wird bei jeder
+  Kursaktualisierung (höchstens ein Punkt pro Minute) im Browser gespeichert
+  und als Linien-Chart angezeigt (eigenes SVG, keine Bibliothek). Bei mehr als
+  600 Punkten werden ältere Punkte ausgedünnt.
+
 ## Kurse (Live-Preise)
 
 - **Krypto:** CoinGecko Simple Price API (`api.coingecko.com`, EUR, kein Key nötig).

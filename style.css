@@ -27,5 +27,12 @@ button.sell { background: #991b1b; border-color: #991b1b; }
 button.danger { background: transparent; border-color: #991b1b; color: #f87171; }
 #trade-log { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; }
 #trade-log li { padding: 0.35rem 0; border-bottom: 1px solid #334155; font-size: 0.95rem; }
+.chart-wrap { width: 100%; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: #334155; stroke-width: 1; }
+.chart .baseline { stroke: #94a3b8; stroke-width: 1; stroke-dasharray: 4 4; }
+.chart .axis { fill: #94a3b8; font-size: 11px; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.85rem; color: #cbd5e1; margin-top: 0.25rem; }
+.legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 0.35rem; border-radius: 2px; }
 footer { text-align: center; color: #64748b; font-size: 0.85rem; padding: 0 1rem 2rem; }
 @media (max-width: 600px) { th:nth-child(4), td:nth-child(4) { display: none; } }
