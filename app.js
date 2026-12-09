@@ -756,6 +756,7 @@ function render() {
     `<tr><td>${i + 1}</td><td>${r.label}${r.key === currentPlayer ? " (du)" : ""}</td><td>${fmtEUR(r.total)}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.pnl >= 0 ? "+" : ""}${fmtEUR(r.pnl)}</td></tr>`
   ).join("");
 
+  renderWinners();
   renderOverview();
   renderMarket();
   renderPortfolioChart();
@@ -816,6 +817,62 @@ function renderMarket() {
 }
 
 // ---------- Events ----------
+
+// ---------- Sieger: Woche, Monat, Jahr, gesamt ----------
+
+// Beginn des laufenden Kalender-Zeitraums (lokale Zeit, Woche ab Montag)
+function periodStart(kind, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (kind === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  if (kind === "month") d.setDate(1);
+  if (kind === "year") d.setMonth(0, 1);
+  return d.getTime();
+}
+
+// Wert zu Beginn des Zeitraums: letzter Verlaufspunkt davor, sonst 10.000 €
+function valueAt(p, t) {
+  let v = START_CAPITAL;
+  for (const pt of p.history) { if (pt.t <= t) v = pt.v; else break; }
+  return v;
+}
+
+function hasDataSince(p, t) {
+  return p.history.some(pt => pt.t >= t) || p.log.some(e => e.t >= t);
+}
+
+// Gewinner eines Zeitraums: größter Gewinn (aktueller Wert − Startwert), nur wenn > 0
+function periodWinner(kind) {
+  const start = periodStart(kind);
+  const rows = Object.keys(ACCOUNTS)
+    .filter(id => hasDataSince(state.players[id], start))
+    .map(id => ({ id, gain: totalValue(state.players[id]) - valueAt(state.players[id], start) }))
+    .sort((a, b) => b.gain - a.gain);
+  return rows.length && rows[0].gain > 0.005 ? rows[0] : null;
+}
+
+function overallWinner() {
+  const rows = Object.keys(ACCOUNTS).map(id => ({ id, gain: totalValue(state.players[id]) - START_CAPITAL }))
+    .sort((a, b) => b.gain - a.gain);
+  return rows[0].gain > 0.005 ? rows[0] : null;
+}
+
+function renderWinners() {
+  const now = new Date();
+  const weekStart = new Date(periodStart("week"));
+  const cats = [
+    { title: "Gesamtsieger", sub: "höchster Depotwert", w: overallWinner() },
+    { title: "Wochensieger", sub: "seit Mo " + weekStart.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }), w: periodWinner("week") },
+    { title: "Monatssieger", sub: now.toLocaleDateString("de-DE", { month: "long", year: "numeric" }), w: periodWinner("month") },
+    { title: "Jahressieger", sub: String(now.getFullYear()), w: periodWinner("year") },
+  ];
+  document.getElementById("winners").innerHTML = cats.map(c => `<div class="winner">
+      <span class="winner-title">🏆 ${c.title}</span>
+      <span class="winner-sub">${c.sub}</span>
+      ${c.w
+        ? `<span class="winner-name" style="color:${ACCOUNTS[c.w.id].color}">${ACCOUNTS[c.w.id].label}</span><span class="pos">+${fmtEUR(c.w.gain)}</span>`
+        : `<span class="winner-none">noch kein Gewinner</span>`}
+    </div>`).join("");
+}
 
 let logView = "own"; // "own" = nur eigenes Konto, "all" = alle Konten
 document.getElementById("log-filter").addEventListener("click", e => {

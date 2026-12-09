@@ -51,10 +51,12 @@
 
   <section class="card">
     <h2>Rangliste</h2>
+    <div class="winners" id="winners"></div>
     <table id="leaderboard">
       <thead><tr><th>#</th><th>Konto</th><th>Gesamtwert</th><th>Gewinn / Verlust</th></tr></thead>
       <tbody></tbody>
     </table>
+    <p class="hint">Gesamtsieger = höchster aktueller Depotwert. Wochen-, Monats- und Jahressieger = größter Gewinn im laufenden Kalender-Zeitraum (aktueller Wert minus Wert zu Beginn des Zeitraums; ohne Verlauf zählen 10.000&nbsp;€ als Startwert). Woche ab Montag.</p>
     <p class="hint" id="price-status">Kurse werden geladen …</p>
     <p class="hint">Kurse aktualisieren sich alle 60 Sekunden. <button id="refresh-btn">Jetzt aktualisieren</button></p>
   </section>

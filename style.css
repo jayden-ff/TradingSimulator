@@ -48,6 +48,13 @@ button.danger.strong:hover { background: #b91c1c; }
 .login-btn { margin-top: 0.6rem; padding: 0.65rem; background: #2563eb; border-color: #2563eb; font-weight: bold; font-size: 1rem; }
 .login-btn:hover { background: #1d4ed8; }
 #account-name { color: #93c5fd; }
+.winners { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+.winner { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem 0.7rem; background: #0f172a; border: 1px solid #334155; border-radius: 10px; }
+.winner-title { font-weight: bold; font-size: 0.9rem; }
+.winner-sub { color: #94a3b8; font-size: 0.75rem; }
+.winner-name { font-weight: bold; font-size: 1.05rem; margin-top: 0.2rem; }
+.winner-none { color: #94a3b8; font-style: italic; margin-top: 0.2rem; }
+@media (max-width: 700px) { .winners { grid-template-columns: 1fr 1fr; } }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }
