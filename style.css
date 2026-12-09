@@ -44,6 +44,7 @@ button.danger.strong:hover { background: #b91c1c; }
 .badge.live { color: #4ade80; border-color: #166534; background: #052e16; }
 .badge.real { color: #fbbf24; border-color: #92400e; background: #2a1a05; }
 .badge.sim { color: #f87171; border-color: #991b1b; background: #2a0f12; }
+.busy { color: #93c5fd; white-space: nowrap; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }

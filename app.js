@@ -330,28 +330,27 @@ function applyStockPrices() {
 let refreshing = false;
 let retryTimer = null;
 
+function showStatus(busy) {
+  document.getElementById("price-status").innerHTML = statusText() +
+    (busy ? ` <span class="busy">Aktualisierung läuft …</span>` : "");
+}
+
 async function refreshPrices() {
-  const statusEl = document.getElementById("price-status");
   if (refreshing) return;
   refreshing = true;
-  statusEl.textContent = "Kurse werden aktualisiert …";
+  showStatus(true);
   try {
-    await Promise.all([
-      fetchCrypto().catch(e => console.warn("Krypto-Kurse fehlgeschlagen:", e)),
-      fetchStocks().catch(e => console.warn("Aktien-Kurse fehlgeschlagen:", e)),
-    ]);
+    // Krypto sofort anzeigen; der Aktien-Abruf über den Proxy kann bis zu ~20 s pro Quelle dauern
+    const cryptoDone = fetchCrypto()
+      .catch(e => console.warn("Krypto-Kurse fehlgeschlagen:", e))
+      .then(() => { applyStockPrices(); showStatus(true); render(); });
+    await Promise.all([cryptoDone, fetchStocks().catch(e => console.warn("Aktien-Kurse fehlgeschlagen:", e))]);
   } finally { refreshing = false; }
   applyStockPrices();
   // Aktien nicht frisch live? Dann bald erneut probieren (Proxy ist wackelig)
   const stockFresh = ASSETS.some(a => a.type === "stock" && prices[a.symbol].live);
   if (!stockFresh && !retryTimer) retryTimer = setTimeout(() => { retryTimer = null; refreshPrices(); }, STOCK_RETRY_MS);
-
-  // Fallback für alles, was nicht live kam
-  for (const a of ASSETS) {
-    if (!prices[a.symbol]) prices[a.symbol] = { price: a.fallback, live: false };
-  }
-
-  statusEl.innerHTML = statusText();
+  showStatus(false);
   recordHistory();
   render();
 }
