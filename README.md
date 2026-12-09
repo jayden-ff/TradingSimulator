@@ -38,10 +38,10 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   Preis-Chart (24 Std. / 7 Tage / 30 Tage).
   - Krypto: echte Verlaufswerte über CoinGecko
     (`/coins/{id}/market_chart?vs_currency=eur&days=N`), 5 Minuten gecacht.
-  - Aktien: simulierter Verlauf aus den Fallback-Daten (deterministischer
-    Random Walk, der beim aktuellen Fallback-Preis endet) – klar als
-    „keine echten Kurse“ gekennzeichnet. Ist CoinGecko nicht erreichbar,
-    gilt das auch für Krypto.
+  - Aktien: echte Verlaufswerte von Yahoo Finance (über die Quellen-Kette,
+    5 Minuten gecacht). Ist keine Quelle erreichbar, simulierter Verlauf aus
+    den Fallback-Daten – klar als „keine echten Kurse“ gekennzeichnet. Ist
+    CoinGecko nicht erreichbar, gilt das auch für Krypto.
 - **Suche/Filter:** Suchfeld über der Markttabelle filtert nach Name oder
   Kürzel (Groß-/Kleinschreibung egal), zusätzlich Filter Alle / Aktien / Krypto.
 - **Marktübersicht (ohne Nachrichten):** Kacheln mit Kurs und
@@ -61,28 +61,64 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 
 ## Kurse (Live-Preise)
 
-- **Krypto:** CoinGecko Simple Price API (`api.coingecko.com`, EUR, kein Key nötig).
-  Erlaubt CORS, funktioniert auf GitHub Pages.
-- **Aktien:** Stooq CSV (`stooq.com/q/l/`, Schlusskurse). US-Kurse (USD) werden
-  mit dem Tageskurs der Frankfurter API (`api.frankfurter.app`) nach EUR
-  umgerechnet (Fallback 0,92 €/US-$).
-- Kurse aktualisieren sich alle **60 Sekunden**, plus Button „Jetzt aktualisieren“.
+- **Krypto (BTC, ETH, SOL):** CoinGecko Simple Price API (`api.coingecko.com`,
+  EUR, kein Key nötig, erlaubt CORS). Kursverlauf über `/coins/{id}/market_chart`.
+- **Aktien (AAPL, TSLA, NVDA, DTE.DE, SAP.DE):** echte Kurse von **Yahoo Finance**,
+  ohne API-Schlüssel. Ein Abruf (`/v7/finance/spark`) liefert alle fünf
+  Symbole; der Kursverlauf kommt aus `/v8/finance/chart`. Yahoo sendet keine
+  CORS-Header, deshalb läuft der Abruf über eine **Quellen-Kette** – die erste
+  funktionierende gewinnt, fehlende Symbole werden bei der nächsten Quelle
+  nachgefragt:
+  1. Yahoo Finance direkt (klappt nur, falls Yahoo CORS erlaubt)
+  2. Yahoo über den CORS-Proxy `api.allorigins.win` (`/raw`)
+  3. Yahoo über `api.allorigins.win` (`/get`, JSON-verpackt)
+  4. Yahoo über den CORS-Proxy `api.codetabs.com`
+  - AAPL, TSLA, NVDA notieren in USD (Nasdaq) und werden mit dem Tageskurs der
+    Frankfurter API (`api.frankfurter.dev`, Fallback `api.frankfurter.app`,
+    sonst 0,92 €/US-$) in Euro umgerechnet. DTE.DE und SAP.DE kommen direkt in
+    Euro (Xetra).
+  - Tagesveränderung der Aktien = Veränderung gegenüber dem Vortagesschluss.
+- Kurse aktualisieren sich alle **60 Sekunden** (Aktien höchstens alle ~2 Minuten,
+  um die Proxy-Limits zu schonen), plus Button „Jetzt aktualisieren“. Schlägt der
+  Aktien-Abruf fehl, versucht die App es nach 20 Sekunden erneut.
+
+### Kennzeichnung in der App
+
+Die Statuszeile und ein Badge pro Asset zeigen den Zustand jedes Kurses:
+
+- **live · Quelle** (grün): frisch abgerufen (höchstens 15 Minuten alt).
+- **letzter echter Kurs · Uhrzeit** (gelb): echter Kurs, aber der Live-Abruf ist
+  gerade nicht erreichbar (bis 24 Stunden alt; die letzten echten Kurse werden
+  im Browser gespeichert und überstehen einen Reload).
+- **simuliert\*** (rot): keine Live-Quelle erreichbar und kein echter Kurs der
+  letzten 24 Stunden – dann läuft der simulierte Fallback (siehe unten).
+
+Der Kursverlauf einer Aktie zeigt echte Yahoo-Werte, sobald eine Quelle sie
+liefert, sonst den simulierten Verlauf mit Hinweis.
 
 ## Einschränkungen bei den Live-Preisen (wichtig)
 
-- **Stooq ist Stand 09.12.2026 per Browser-Fetch praktisch blockiert:**
-  `q/l/` liefert ein 404-HTML, `q/d/l/` verlangt eine JavaScript-Bot-Prüfung.
-  Der Aktien-Abruf schlägt daher fast immer fehl und die App zeigt die
-  **Fallback-Preise** (feste Werte in `app.js`, Stand 09.12.2026: AAPL 325 €,
-  TSLA 335 €, NVDA 120 €, DTE.DE 26 €, SAP.DE 191 €) und meldet das in der
-  Statuszeile („Fallback-Preise bei: …“). Die App bleibt trotzdem voll
-  spielbar, aber Aktienkurse bewegen sich dann nicht live. Eine kostenlose,
-  keylose Aktien-API mit CORS gibt es praktisch nicht (Yahoo Finance blockt
-  ebenfalls / liefert 429). Wer echte Live-Aktienkurse will, braucht einen
-  API-Key (z. B. Finnhub, Twelve Data, Alpha Vantage) und müsste `fetchStocks()`
-  in `app.js` entsprechend umbauen.
-- **Simulierte Kursdrift für Aktien:** Damit Aktien trotzdem Gewinn oder
-  Verlust bringen können, laufen die Fallback-Preise als langsamer,
+- **Getestete Quellen (09.12.2026, Abruf im Browser von `jayden-ff.github.io`):**
+  - Yahoo Finance direkt (`query1`/`query2.finance.yahoo.com`): Daten ok, aber
+    **ohne CORS-Header** → im Browser geblockt.
+  - Yahoo über **`api.allorigins.win`**: **funktioniert ohne Key**, ist aber
+    unzuverlässig (häufig HTTP 500/522, Antwortzeit 2–20 s; in Tests klappte
+    etwa jede dritte bis vierte Anfrage). Daher Wiederholung + gespeicherter
+    letzter Kurs.
+  - `corsproxy.io`: verlangt inzwischen einen API-Schlüssel → nicht genutzt.
+  - `api.codetabs.com`: im Test nicht erreichbar (HTTP 521), bleibt als letzte
+    Reserve in der Kette.
+  - Stooq-CSV: im Browser blockiert (Bot-Prüfung) → entfernt.
+  - EODHD (`api_token=demo`), Nasdaq-API, Lang & Schwarz (`ls-tc.de`): liefern
+    echte Daten, aber **ohne CORS-Header** → im Browser nicht nutzbar.
+  - Börse Frankfurt (`api.boerse-frankfurt.de`): „Invalid CORS request“ (403).
+  - Tradegate: leitet auf `tradegatebsx.com` um, ohne CORS → nicht nutzbar.
+- **Fallback-Preise** (feste Werte in `app.js`, Stand 09.12.2026: AAPL 325 €,
+  TSLA 335 €, NVDA 120 €, DTE.DE 26 €, SAP.DE 191 €) gelten nur, wenn keine
+  Live-Quelle erreichbar ist und kein echter Kurs der letzten 24 Stunden
+  gespeichert ist.
+- **Simulierte Kursdrift für Aktien (nur Fallback):** Damit Aktien auch ohne
+  Live-Quelle Gewinn oder Verlust bringen können, laufen die Fallback-Preise als langsamer,
   deterministischer Random Walk (Schritt pro Stunde, Seed = Symbol + Stunde,
   max. ±0,3 %/Stunde, leichter Zug zurück zum Fallback-Preis, dazwischen
   linear interpoliert; Start 09.12.2026 00:00 UTC beim Fallback-Preis). Alle
