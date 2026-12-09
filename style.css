@@ -27,6 +27,9 @@ button.sell { background: #991b1b; border-color: #991b1b; }
 button.danger { background: transparent; border-color: #991b1b; color: #f87171; }
 #trade-log { list-style: none; padding: 0; margin: 0; max-height: 220px; overflow-y: auto; }
 #trade-log li { padding: 0.35rem 0; border-bottom: 1px solid #334155; font-size: 0.95rem; }
+.danger-zone { border-color: #7f1d1d; }
+button.danger.strong { background: #991b1b; border-color: #991b1b; color: #fff; font-weight: bold; padding: 0.55rem 0.9rem; }
+button.danger.strong:hover { background: #b91c1c; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }

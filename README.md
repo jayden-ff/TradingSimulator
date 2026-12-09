@@ -45,6 +45,9 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   (Kurs, Bestand, Wert, große Kauf-/Verkaufsbuttons), Abstände und Schriften
   werden kompakter, Charts zeichnen sich in der echten Pixelbreite neu (auch
   beim Drehen des Geräts), Eingabefelder nutzen 16 px gegen den iOS-Auto-Zoom.
+- **Spiel zurücksetzen:** Button „Gesamtes Spiel zurücksetzen“ am Seitenende
+  setzt nach einer Sicherheitsabfrage Guthaben, Portfolios, Trade-Logs und
+  Verläufe beider Spieler auf den Start (10.000 €) zurück.
 
 ## Kurse (Live-Preise)
 

@@ -528,6 +528,22 @@ document.getElementById("reset-btn").addEventListener("click", () => {
   render();
 });
 
+document.getElementById("reset-game-btn").addEventListener("click", () => {
+  const ok = confirm(
+    "Gesamtes Spiel wirklich zurücksetzen?\n\n" +
+    "Für Player 1 UND Player 2 werden gelöscht:\n" +
+    "• Guthaben (zurück auf 10.000 €)\n" +
+    "• Portfolios / Bestände\n" +
+    "• Trade-Logs und Portfolio-Verläufe\n\n" +
+    "Das lässt sich nicht rückgängig machen."
+  );
+  if (!ok) return;
+  state = { current: "p1", players: Object.fromEntries(Object.keys(PLAYERS).map(k => [k, defaultPlayer()])) };
+  currentPlayer = "p1";
+  saveState();
+  render();
+});
+
 // Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
 for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
 saveState();
