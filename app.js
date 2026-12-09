@@ -183,7 +183,10 @@ function fmtAxisTime(t, spanMs) {
 
 // series: [{ label, color, width, points: [{ t, v }] }], opts: { baseline, valueFmt }
 function lineChart(series, opts = {}) {
-  const W = 640, H = 240, padL = 70, padR = 12, padT = 12, padB = 28;
+  // Breite = echte Pixelbreite des Containers, damit die Schrift auf dem
+  // Handy nicht winzig skaliert wird.
+  const W = Math.round(Math.min(900, Math.max(280, opts.width || 640)));
+  const H = W < 500 ? 200 : 240, padL = 70, padR = 12, padT = 12, padB = 28;
   const all = series.flatMap(s => s.points);
   if (all.length < 2) return `<p class="hint">Noch zu wenige Datenpunkte für einen Chart.</p>`;
   const fmt = opts.valueFmt || fmtEUR;
@@ -227,8 +230,8 @@ function renderPortfolioChart() {
     width: key === currentPlayer ? 3 : 1.5,
     points: state.players[key].history,
   }));
-  document.getElementById("portfolio-chart").innerHTML =
-    lineChart(series, { baseline: START_CAPITAL, ariaLabel: "Portfolio-Verlauf beider Spieler" });
+  const el = document.getElementById("portfolio-chart");
+  el.innerHTML = lineChart(series, { baseline: START_CAPITAL, ariaLabel: "Portfolio-Verlauf beider Spieler", width: el.clientWidth });
 }
 
 // ---------- Kursverlauf pro Asset ----------
@@ -241,6 +244,7 @@ const CHART_RANGES = [
 const assetChartCache = {}; // "id|days" -> { at, points }
 let selectedAsset = null;
 let selectedDays = 7;
+let lastAssetChart = null; // zum Neuzeichnen bei Größenänderung
 
 // Kleiner deterministischer Zufallsgenerator (gleiches Asset + gleicher Tag = gleicher Verlauf)
 function seededRandom(seedStr) {
@@ -322,9 +326,17 @@ async function renderAssetChart() {
   }
   const first = points[0].v, last = points[points.length - 1].v;
   const change = (last - first) / first * 100;
-  chartEl.innerHTML = lineChart([{ label: a.name, color: change >= 0 ? "#4ade80" : "#f87171", points }],
-    { valueFmt: fmtPrice, ariaLabel: `Kursverlauf ${a.name}` });
+  lastAssetChart = [[{ label: a.name, color: change >= 0 ? "#4ade80" : "#f87171", points }],
+    { valueFmt: fmtPrice, ariaLabel: `Kursverlauf ${a.name}` }];
+  drawAssetChart();
   noteEl.innerHTML = `<span class="${change >= 0 ? "pos" : "neg"}">${change >= 0 ? "+" : ""}${change.toFixed(2).replace(".", ",")} %</span> im Zeitraum. ${note}`;
+}
+
+function drawAssetChart() {
+  if (!lastAssetChart || !selectedAsset) return;
+  const el = document.getElementById("asset-chart");
+  const [series, opts] = lastAssetChart;
+  el.innerHTML = lineChart(series, { ...opts, width: el.clientWidth });
 }
 
 // ---------- Marktübersicht ----------
@@ -458,11 +470,11 @@ function renderMarket() {
     const pr = prices[a.symbol] || { price: a.fallback, live: false };
     const held = p.holdings[a.symbol] || 0;
     return `<tr>
-      <td><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
-      <td>${fmtPrice(pr.price)}</td>
-      <td>${held}</td>
-      <td>${fmtEUR(held * pr.price)}</td>
-      <td>
+      <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
+      <td class="c-price">${fmtPrice(pr.price)}</td>
+      <td class="c-held" data-label="Bestand">${held}</td>
+      <td class="c-value" data-label="Wert">${fmtEUR(held * pr.price)}</td>
+      <td class="c-trade">
         <input type="number" min="1" value="${qtys["qty-" + a.symbol] || 1}" class="qty" id="qty-${a.symbol}" aria-label="Stückzahl ${a.symbol}">
         <button class="buy" data-symbol="${a.symbol}" data-side="buy">Kaufen</button>
         <button class="sell" data-symbol="${a.symbol}" data-side="sell">Verkaufen</button>
@@ -497,6 +509,17 @@ document.getElementById("asset-ranges").addEventListener("click", e => {
   renderAssetChart();
 });
 document.getElementById("asset-close").addEventListener("click", () => selectAsset(null));
+let resizeTimer = null;
+let lastWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (window.innerWidth === lastWidth) return; // z. B. Adressleiste am Handy
+    lastWidth = window.innerWidth;
+    renderPortfolioChart();
+    drawAssetChart();
+  }, 150);
+});
 document.getElementById("refresh-btn").addEventListener("click", refreshPrices);
 document.getElementById("reset-btn").addEventListener("click", () => {
   if (!confirm(`Depot von ${PLAYERS[currentPlayer].label} wirklich zurücksetzen? Cash und Bestand gehen verloren.`)) return;

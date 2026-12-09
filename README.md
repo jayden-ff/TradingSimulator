@@ -41,6 +41,10 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   Tagesverlierer. Krypto-Werte kommen echt von CoinGecko
   (`include_24hr_change`), Aktien-Werte sind aus dem Fallback-Verlauf
   simuliert und mit * markiert. Klick auf ein Asset öffnet dessen Kursverlauf.
+- **Mobiles Layout:** Unter 700 px Breite wird die Markttabelle zu Karten
+  (Kurs, Bestand, Wert, große Kauf-/Verkaufsbuttons), Abstände und Schriften
+  werden kompakter, Charts zeichnen sich in der echten Pixelbreite neu (auch
+  beim Drehen des Geräts), Eingabefelder nutzen 16 px gegen den iOS-Auto-Zoom.
 
 ## Kurse (Live-Preise)
 
