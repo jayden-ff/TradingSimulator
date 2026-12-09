@@ -34,6 +34,8 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
     Random Walk, der beim aktuellen Fallback-Preis endet) – klar als
     „keine echten Kurse“ gekennzeichnet. Ist CoinGecko nicht erreichbar,
     gilt das auch für Krypto.
+- **Suche/Filter:** Suchfeld über der Markttabelle filtert nach Name oder
+  Kürzel (Groß-/Kleinschreibung egal), zusätzlich Filter Alle / Aktien / Krypto.
 
 ## Kurse (Live-Preise)
 

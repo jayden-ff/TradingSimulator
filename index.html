@@ -47,10 +47,19 @@
 
   <section class="card">
     <h2>Märkte</h2>
+    <div class="filter-bar">
+      <input type="search" id="asset-search" placeholder="Suchen nach Name oder Kürzel (z.&nbsp;B. Tesla, BTC)" aria-label="Assets suchen">
+      <select id="asset-type" aria-label="Asset-Typ filtern">
+        <option value="all">Alle</option>
+        <option value="stock">Aktien</option>
+        <option value="crypto">Krypto</option>
+      </select>
+    </div>
     <table id="market">
       <thead><tr><th>Asset</th><th>Kurs (€)</th><th>Bestand</th><th>Wert</th><th>Handeln</th></tr></thead>
       <tbody></tbody>
     </table>
+    <p class="hint" id="market-empty" hidden>Kein Asset passt zur Suche.</p>
     <p class="hint">Tipp: Auf einen Asset-Namen klicken, um den Kursverlauf zu sehen.</p>
   </section>
 

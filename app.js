@@ -388,8 +388,38 @@ function render() {
     `<tr><td>${i + 1}</td><td>${r.label}${r.key === currentPlayer ? " (du)" : ""}</td><td>${fmtEUR(r.total)}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.pnl >= 0 ? "+" : ""}${fmtEUR(r.pnl)}</td></tr>`
   ).join("");
 
-  // Markt
-  document.querySelector("#market tbody").innerHTML = ASSETS.map(a => {
+  renderMarket();
+  renderPortfolioChart();
+
+  // Trade-Log
+  const logEl = document.getElementById("trade-log");
+  logEl.innerHTML = p.log.map(entry => `<li>${entry}</li>`).join("");
+  document.getElementById("log-empty").style.display = p.log.length ? "none" : "block";
+}
+
+// ---------- Suche / Filter ----------
+
+function normalize(s) {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function filteredAssets() {
+  const q = normalize(document.getElementById("asset-search").value.trim());
+  const type = document.getElementById("asset-type").value;
+  return ASSETS.filter(a =>
+    (type === "all" || a.type === type) &&
+    (!q || normalize(a.name).includes(q) || normalize(a.symbol).includes(q))
+  );
+}
+
+function renderMarket() {
+  const p = player();
+  // eingegebene Stückzahlen beim Neuzeichnen behalten
+  const qtys = {};
+  document.querySelectorAll("#market .qty").forEach(el => { qtys[el.id] = el.value; });
+  const list = filteredAssets();
+  document.getElementById("market-empty").hidden = list.length > 0;
+  document.querySelector("#market tbody").innerHTML = list.map(a => {
     const pr = prices[a.symbol] || { price: a.fallback, live: false };
     const held = p.holdings[a.symbol] || 0;
     return `<tr>
@@ -398,19 +428,12 @@ function render() {
       <td>${held}</td>
       <td>${fmtEUR(held * pr.price)}</td>
       <td>
-        <input type="number" min="1" value="1" class="qty" id="qty-${a.symbol}" aria-label="Stückzahl ${a.symbol}">
+        <input type="number" min="1" value="${qtys["qty-" + a.symbol] || 1}" class="qty" id="qty-${a.symbol}" aria-label="Stückzahl ${a.symbol}">
         <button class="buy" data-symbol="${a.symbol}" data-side="buy">Kaufen</button>
         <button class="sell" data-symbol="${a.symbol}" data-side="sell">Verkaufen</button>
       </td>
     </tr>`;
   }).join("");
-
-  renderPortfolioChart();
-
-  // Trade-Log
-  const logEl = document.getElementById("trade-log");
-  logEl.innerHTML = p.log.map(entry => `<li>${entry}</li>`).join("");
-  document.getElementById("log-empty").style.display = p.log.length ? "none" : "block";
 }
 
 // ---------- Events ----------
@@ -426,6 +449,8 @@ document.querySelector("#market tbody").addEventListener("click", e => {
     trade(btn.dataset.symbol, qty, btn.dataset.side);
   }
 });
+document.getElementById("asset-search").addEventListener("input", renderMarket);
+document.getElementById("asset-type").addEventListener("change", renderMarket);
 document.getElementById("asset-ranges").addEventListener("click", e => {
   const btn = e.target.closest("button[data-days]");
   if (!btn) return;

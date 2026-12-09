@@ -41,5 +41,8 @@ button.danger { background: transparent; border-color: #991b1b; color: #f87171; 
 .range-switch { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
 .range-switch button.active { background: #2563eb; border-color: #2563eb; }
 [hidden] { display: none !important; }
+.filter-bar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.filter-bar input, .filter-bar select { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 0.95rem; }
+.filter-bar input { flex: 1; min-width: 0; }
 footer { text-align: center; color: #64748b; font-size: 0.85rem; padding: 0 1rem 2rem; }
 @media (max-width: 600px) { th:nth-child(4), td:nth-child(4) { display: none; } }
