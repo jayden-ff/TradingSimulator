@@ -374,27 +374,40 @@ function renderOverview() {
 
 // ---------- Handeln ----------
 
+// Sichtbare Meldung in der Seite (Spieler-Bereich + über der Markttabelle).
+// Bleibt stehen, bis der nächste Trade versucht wird.
+function showMessage(text, kind = "error") {
+  document.querySelectorAll(".trade-msg").forEach(el => {
+    el.textContent = text;
+    el.className = "trade-msg " + kind;
+    el.hidden = !text;
+  });
+}
+
 function trade(symbol, qty, side) {
+  showMessage("");
   const p = player();
   const price = prices[symbol].price;
   qty = Math.floor(qty);
-  if (!qty || qty <= 0) { alert("Bitte eine Stückzahl über 0 eingeben."); return; }
+  if (!qty || qty <= 0) { showMessage("Bitte eine Stückzahl über 0 eingeben."); return; }
   const asset = ASSETS.find(a => a.symbol === symbol);
 
   if (side === "buy") {
     const cost = qty * price;
-    if (cost > p.cash) { alert(`Nicht genug Cash. ${qty} × ${asset.name} kosten ${fmtEUR(cost)}, du hast ${fmtEUR(p.cash)}.`); return; }
+    if (cost > p.cash) { showMessage(`Kauf nicht möglich: Nicht genug Cash. ${qty} × ${asset.name} kosten ${fmtEUR(cost)}, ${PLAYERS[currentPlayer].label} hat ${fmtEUR(p.cash)}.`); return; }
     p.cash -= cost;
     p.holdings[symbol] = (p.holdings[symbol] || 0) + qty;
     addLog(p, `Kauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(cost)})`);
+    showMessage(`Gekauft: ${qty} × ${asset.name} für ${fmtEUR(cost)}.`, "ok");
   } else {
     const held = p.holdings[symbol] || 0;
-    if (qty > held) { alert(`Du hast nur ${held} Stück ${asset.name}.`); return; }
+    if (qty > held) { showMessage(held ? `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} hat nur ${held} Stück ${asset.name}.` : `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} besitzt keine ${asset.name}.`); return; }
     const revenue = qty * price;
     p.cash += revenue;
     p.holdings[symbol] = held - qty;
     if (p.holdings[symbol] === 0) delete p.holdings[symbol];
     addLog(p, `Verkauf: ${qty} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(revenue)})`);
+    showMessage(`Verkauft: ${qty} × ${asset.name} für ${fmtEUR(revenue)}.`, "ok");
   }
   saveState();
   render();
@@ -485,8 +498,8 @@ function renderMarket() {
 
 // ---------- Events ----------
 
-document.getElementById("btn-p1").addEventListener("click", () => { currentPlayer = "p1"; saveState(); render(); });
-document.getElementById("btn-p2").addEventListener("click", () => { currentPlayer = "p2"; saveState(); render(); });
+document.getElementById("btn-p1").addEventListener("click", () => { currentPlayer = "p1"; showMessage(""); saveState(); render(); });
+document.getElementById("btn-p2").addEventListener("click", () => { currentPlayer = "p2"; showMessage(""); saveState(); render(); });
 document.querySelector("#market tbody").addEventListener("click", e => {
   const btn = e.target.closest("button");
   if (!btn) return;

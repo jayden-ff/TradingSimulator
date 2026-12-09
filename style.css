@@ -30,6 +30,9 @@ button.danger { background: transparent; border-color: #991b1b; color: #f87171; 
 .danger-zone { border-color: #7f1d1d; }
 button.danger.strong { background: #991b1b; border-color: #991b1b; color: #fff; font-weight: bold; padding: 0.55rem 0.9rem; }
 button.danger.strong:hover { background: #b91c1c; }
+.trade-msg { margin: 0 0 0.75rem; padding: 0.55rem 0.75rem; border-radius: 8px; font-size: 0.95rem; border: 1px solid; }
+.trade-msg.error { background: #450a0a; border-color: #991b1b; color: #fecaca; }
+.trade-msg.ok { background: #052e16; border-color: #166534; color: #bbf7d0; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }
