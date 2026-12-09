@@ -33,6 +33,9 @@ button.danger.strong:hover { background: #b91c1c; }
 .trade-msg { margin: 0 0 0.75rem; padding: 0.55rem 0.75rem; border-radius: 8px; font-size: 0.95rem; border: 1px solid; }
 .trade-msg.error { background: #450a0a; border-color: #991b1b; color: #fecaca; }
 .trade-msg.ok { background: #052e16; border-color: #166534; color: #bbf7d0; }
+.confirm-box { border: 1px solid #991b1b; background: #2a0f12; border-radius: 8px; padding: 0.65rem 0.75rem; }
+.confirm-text { margin: 0 0 0.5rem; color: #fecaca; font-weight: bold; }
+.confirm-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }

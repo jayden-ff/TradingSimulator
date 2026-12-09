@@ -560,28 +560,53 @@ window.addEventListener("resize", () => {
   }, 150);
 });
 document.getElementById("refresh-btn").addEventListener("click", refreshPrices);
-document.getElementById("reset-btn").addEventListener("click", () => {
-  if (!confirm(`Depot von ${PLAYERS[currentPlayer].label} wirklich zurücksetzen? Cash und Bestand gehen verloren.`)) return;
-  state.players[currentPlayer] = defaultPlayer();
-  saveState();
-  render();
-});
+// Zweistufige Bestätigung direkt in der Seite (statt confirm()):
+// 1. Klick zeigt „Wirklich zurücksetzen?“ mit Bestätigen/Abbrechen, 2. Klick führt aus.
+function setupConfirm(buttonId, getQuestion, onConfirm) {
+  const btn = document.getElementById(buttonId);
+  const box = document.createElement("div");
+  box.className = "confirm-box";
+  box.hidden = true;
+  box.innerHTML = `<p class="confirm-text"></p>
+    <div class="confirm-actions">
+      <button type="button" class="danger strong confirm-yes">Ja, zurücksetzen</button>
+      <button type="button" class="confirm-no">Abbrechen</button>
+    </div>`;
+  btn.after(box);
+  const close = () => { box.hidden = true; btn.hidden = false; };
+  btn.addEventListener("click", () => {
+    box.querySelector(".confirm-text").textContent = getQuestion();
+    btn.hidden = true;
+    box.hidden = false;
+    box.querySelector(".confirm-no").focus();
+  });
+  box.querySelector(".confirm-no").addEventListener("click", close);
+  box.querySelector(".confirm-yes").addEventListener("click", () => { close(); onConfirm(); });
+  return close;
+}
 
-document.getElementById("reset-game-btn").addEventListener("click", () => {
-  const ok = confirm(
-    "Gesamtes Spiel wirklich zurücksetzen?\n\n" +
-    "Für Player 1 UND Player 2 werden gelöscht:\n" +
-    "• Guthaben (zurück auf 10.000 €)\n" +
-    "• Portfolios / Bestände\n" +
-    "• Trade-Logs und Portfolio-Verläufe\n\n" +
-    "Das lässt sich nicht rückgängig machen."
-  );
-  if (!ok) return;
-  state = { current: "p1", players: Object.fromEntries(Object.keys(PLAYERS).map(k => [k, defaultPlayer()])) };
-  currentPlayer = "p1";
-  saveState();
-  render();
-});
+const closePlayerReset = setupConfirm("reset-btn",
+  () => `Wirklich zurücksetzen? Das Depot von ${PLAYERS[currentPlayer].label} (Cash, Bestand, Trades, Verlauf) wird auf 10.000 € zurückgesetzt. Der andere Spieler bleibt unverändert.`,
+  () => {
+    const label = PLAYERS[currentPlayer].label;
+    state.players[currentPlayer] = defaultPlayer();
+    saveState();
+    render();
+    showMessage(`Depot von ${label} wurde auf 10.000 € zurückgesetzt.`, "ok");
+  });
+
+setupConfirm("reset-game-btn",
+  () => "Wirklich zurücksetzen? Für Player 1 UND Player 2 werden Guthaben (zurück auf 10.000 €), Portfolios, Trade-Logs und Portfolio-Verläufe gelöscht. Das lässt sich nicht rückgängig machen.",
+  () => {
+    state = { current: "p1", players: Object.fromEntries(Object.keys(PLAYERS).map(k => [k, defaultPlayer()])) };
+    currentPlayer = "p1";
+    saveState();
+    render();
+    showMessage("Das gesamte Spiel wurde zurückgesetzt – beide Spieler starten wieder mit 10.000 €.", "ok");
+  });
+
+// Offene Depot-Abfrage beim Spielerwechsel schließen (sie nennt den Spieler)
+["btn-p1", "btn-p2"].forEach(id => document.getElementById(id).addEventListener("click", closePlayerReset));
 
 // Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
 for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
