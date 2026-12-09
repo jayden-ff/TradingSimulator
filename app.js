@@ -499,8 +499,12 @@ function trade(symbol, rawQty, side) {
     addLog(p, `Verkauf: ${fmtQty(qty)} × ${asset.name} zu ${fmtPrice(price)} (${fmtEUR(revenue)})`);
     showMessage(`Verkauft: ${fmtQty(qty)} × ${asset.name} für ${fmtEUR(revenue)}.`, "ok");
   }
+  // Stückzahl nach erfolgreichem Trade wieder auf 1 (vor render(), das Eingaben übernimmt)
+  const qtyInput = document.getElementById(`qty-${symbol}`);
+  if (qtyInput) qtyInput.value = "1";
   saveState();
   render();
+  return true;
 }
 
 function addLog(p, text) {
