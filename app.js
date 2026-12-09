@@ -1,4 +1,4 @@
-// TradingSimulator – Player 1 vs. Player 2
+// TradingSimulator – vier feste Spiel-Konten mit Login
 // Fake-Geld (10.000 € Startkapital pro Spieler), echte Kurse wo möglich.
 // Krypto: CoinGecko Simple Price API (EUR). Aktien: Yahoo Finance über eine
 // Quellen-Kette mit CORS-Proxy (siehe „Live-Aktienkurse“ weiter unten). Ist
@@ -22,10 +22,17 @@ const ASSETS = [
   { symbol: "SOL",    name: "Solana",   type: "crypto", coingecko: "solana",   fallback: 56 },
 ];
 
-const PLAYERS = {
-  p1: { label: "Player 1" },
-  p2: { label: "Player 2" },
+// Vier feste Spiel-Konten. Im Code stehen nur SHA-256-Hashes der Passwörter,
+// nie die Passwörter selbst. Das ist ein Spiel-Login für Fake-Geld und keine
+// echte Sicherheit: Hashes kurzer Passwörter lassen sich leicht erraten, und
+// alles läuft nur im Browser (localStorage).
+const ACCOUNTS = {
+  jayden:   { label: "Jayden",         color: "#60a5fa", hash: "7c3cc94dd0870a2cddd7e9fadc897c5b1e48a9e21b96aa754b34e38c062d1466" },
+  mohammed: { label: "Mohammed",       color: "#f59e0b", hash: "ae6d72c21ce45df788247ae1182e80063b4c6378bb372d288745f4ba21ddccc6" },
+  shmub:    { label: "shmub",          color: "#a78bfa", hash: "52c1247ea5743bfe1e04cc9faeea1121f84d379959dca5d419fb124a70f73a0f", note: "Jaydens Assistent" },
+  muse:     { label: "Mohammeds Muse", color: "#f472b6", hash: "30a41e0b8558f308f61a913de07c9f3623e6466868b4a1e61b2e23eecdfb520f", note: "Mos Assistent" },
 };
+const SESSION_KEY = "trading-simulator-session"; // angemeldetes Konto (nur für diesen Tab)
 
 let prices = {};          // symbol -> { price, live: bool, simulated?: bool }
 
@@ -74,29 +81,26 @@ function simPrice(asset, t = Date.now()) {
   return a + (b - a) * f;
 }
 let state = loadState();
-let currentPlayer = state.current || "p1";
+// Angemeldetes Konto: erst nach Login gesetzt; bleibt bei Reload im selben Tab erhalten
+let currentPlayer = ACCOUNTS[sessionStorage.getItem(SESSION_KEY)] ? sessionStorage.getItem(SESSION_KEY) : null;
 
 function defaultPlayer() {
   return { cash: START_CAPITAL, holdings: {}, log: [], history: [{ t: Date.now(), v: START_CAPITAL }] };
 }
 
 function loadState() {
+  let s = { players: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.players && parsed.players.p1 && parsed.players.p2) return parsed;
-      // Älterer Stand mit anderen Spieler-Schlüsseln: Reihenfolge übernehmen
-      // (erster Spieler -> Player 1, zweiter -> Player 2).
-      const old = parsed.players ? Object.values(parsed.players) : [];
-      if (old.length === 2) {
-        const keys = Object.keys(parsed.players);
-        const current = keys.indexOf(parsed.current) === 1 ? "p2" : "p1";
-        return { current, players: { p1: old[0], p2: old[1] } };
-      }
+      if (parsed && parsed.accounts) s = { players: {}, ...parsed, players: parsed.players || {} };
+      else if (parsed && parsed.players) s = { players: {}, legacy: parsed.players }; // alter Stand, wird beim Login übernommen
     }
   } catch (e) { /* kaputter Stand -> neu anfangen */ }
-  return { current: "p1", players: { p1: defaultPlayer(), p2: defaultPlayer() } };
+  s.accounts = true;
+  for (const id of Object.keys(ACCOUNTS)) if (!s.players[id]) s.players[id] = defaultPlayer();
+  return s;
 }
 
 // Ältere Stände ohne Verlauf ergänzen, alte Log-Texte in { t, text } umwandeln
@@ -116,7 +120,6 @@ function migrateState() {
 migrateState();
 
 function saveState() {
-  state.current = currentPlayer;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
@@ -378,7 +381,7 @@ function recordHistory() {
 
 // ---------- Charts (einfaches SVG, keine Bibliothek) ----------
 
-const CHART_COLORS = { p1: "#60a5fa", p2: "#f59e0b", asset: "#4ade80" };
+
 
 function fmtAxisTime(t, spanMs) {
   const d = new Date(t);
@@ -437,9 +440,10 @@ function lineChart(series, opts = {}) {
 }
 
 function renderPortfolioChart() {
-  const series = Object.keys(PLAYERS).map(key => ({
-    label: PLAYERS[key].label + (key === currentPlayer ? " (du)" : ""),
-    color: CHART_COLORS[key],
+  if (!currentPlayer) return; // nicht angemeldet
+  const series = Object.keys(ACCOUNTS).map(key => ({
+    label: ACCOUNTS[key].label + (key === currentPlayer ? " (du)" : ""),
+    color: ACCOUNTS[key].color,
     width: key === currentPlayer ? 3 : 1.5,
     points: state.players[key].history,
   }));
@@ -684,7 +688,7 @@ function trade(symbol, rawQty, side) {
     const cost = qty * price;
     if (cost > p.cash + 1e-9) {
       const maxQty = asset.type === "crypto" ? Math.floor(p.cash / price / CRYPTO_STEP) * CRYPTO_STEP : Math.floor(p.cash / price);
-      showMessage(`Kauf nicht möglich: Nicht genug Cash. ${fmtQty(qty)} × ${asset.name} kosten ${fmtEUR(cost)}, ${PLAYERS[currentPlayer].label} hat ${fmtEUR(p.cash)} (reicht für höchstens ${fmtQty(maxQty)}).`);
+      showMessage(`Kauf nicht möglich: Nicht genug Cash. ${fmtQty(qty)} × ${asset.name} kosten ${fmtEUR(cost)}, ${ACCOUNTS[currentPlayer].label} hat ${fmtEUR(p.cash)} (reicht für höchstens ${fmtQty(maxQty)}).`);
       return false;
     }
     p.cash -= cost;
@@ -693,7 +697,7 @@ function trade(symbol, rawQty, side) {
     showMessage(`Gekauft: ${fmtQty(qty)} × ${asset.name} für ${fmtEUR(cost)}.`, "ok");
   } else {
     const held = p.holdings[symbol] || 0;
-    if (qty > held + 1e-9) { showMessage(held ? `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} hat nur ${fmtQty(held)} Stück ${asset.name}.` : `Verkauf nicht möglich: ${PLAYERS[currentPlayer].label} besitzt keine ${asset.name}.`); return false; }
+    if (qty > held + 1e-9) { showMessage(held ? `Verkauf nicht möglich: ${ACCOUNTS[currentPlayer].label} hat nur ${fmtQty(held)} Stück ${asset.name}.` : `Verkauf nicht möglich: ${ACCOUNTS[currentPlayer].label} besitzt keine ${asset.name}.`); return false; }
     const revenue = qty * price;
     p.cash += revenue;
     p.holdings[symbol] = round2(held - qty);
@@ -717,6 +721,7 @@ function addLog(p, text) {
 // ---------- Anzeige ----------
 
 function render() {
+  if (!currentPlayer) return; // nicht angemeldet
   const p = player();
   const hv = holdingsValue(p);
   const total = p.cash + hv;
@@ -729,14 +734,13 @@ function render() {
   pnlEl.textContent = (pnl >= 0 ? "+" : "") + fmtEUR(pnl);
   pnlEl.className = "value " + (pnl >= 0 ? "pos" : "neg");
 
-  document.getElementById("btn-p1").classList.toggle("active", currentPlayer === "p1");
-  document.getElementById("btn-p2").classList.toggle("active", currentPlayer === "p2");
+  document.getElementById("account-name").textContent = ACCOUNTS[currentPlayer].label;
 
   // Rangliste
-  const rows = Object.keys(PLAYERS).map(key => {
+  const rows = Object.keys(ACCOUNTS).map(key => {
     const pl = state.players[key];
     const t = totalValue(pl);
-    return { key, label: PLAYERS[key].label, total: t, pnl: t - START_CAPITAL };
+    return { key, label: ACCOUNTS[key].label, total: t, pnl: t - START_CAPITAL };
   }).sort((a, b) => b.total - a.total);
   document.querySelector("#leaderboard tbody").innerHTML = rows.map((r, i) =>
     `<tr><td>${i + 1}</td><td>${r.label}${r.key === currentPlayer ? " (du)" : ""}</td><td>${fmtEUR(r.total)}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.pnl >= 0 ? "+" : ""}${fmtEUR(r.pnl)}</td></tr>`
@@ -746,14 +750,14 @@ function render() {
   renderMarket();
   renderPortfolioChart();
 
-  // Gemeinsames Trade-Log beider Spieler, neueste zuerst
-  const entries = Object.keys(PLAYERS)
+  // Gemeinsames Trade-Log aller Konten, neueste zuerst
+  const entries = Object.keys(ACCOUNTS)
     .flatMap(key => state.players[key].log.map(e => ({ ...e, key })))
     .sort((a, b) => b.t - a.t)
     .slice(0, 200);
   document.getElementById("trade-log").innerHTML = entries.map(e => {
     const time = e.t ? new Date(e.t).toLocaleString("de-DE") + " Uhr" : "";
-    return `<li><span class="log-player ${e.key}">${PLAYERS[e.key].label}</span> <span class="log-time">${time}</span><br>${e.text}</li>`;
+    return `<li><span class="log-player" style="background:${ACCOUNTS[e.key].color}">${ACCOUNTS[e.key].label}</span> <span class="log-time">${time}</span><br>${e.text}</li>`;
   }).join("");
   document.getElementById("log-empty").style.display = entries.length ? "none" : "block";
 }
@@ -774,6 +778,7 @@ function filteredAssets() {
 }
 
 function renderMarket() {
+  if (!currentPlayer) return; // nicht angemeldet
   const p = player();
   // eingegebene Stückzahlen beim Neuzeichnen behalten
   const qtys = {};
@@ -800,8 +805,60 @@ function renderMarket() {
 
 // ---------- Events ----------
 
-document.getElementById("btn-p1").addEventListener("click", () => { currentPlayer = "p1"; showMessage(""); saveState(); render(); });
-document.getElementById("btn-p2").addEventListener("click", () => { currentPlayer = "p2"; showMessage(""); saveState(); render(); });
+// ---------- Login ----------
+
+function normalizeName(s) {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function showLogin(errorText = "") {
+  document.getElementById("login-screen").hidden = false;
+  document.getElementById("app").hidden = true;
+  const err = document.getElementById("login-error");
+  err.textContent = errorText;
+  err.hidden = !errorText;
+}
+
+function showApp() {
+  document.getElementById("login-screen").hidden = true;
+  document.getElementById("app").hidden = false;
+  render();
+}
+
+document.getElementById("login-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const nameEl = document.getElementById("login-name"), pwEl = document.getElementById("login-password");
+  const id = Object.keys(ACCOUNTS).find(k => normalizeName(ACCOUNTS[k].label) === normalizeName(nameEl.value));
+  if (!window.crypto || !crypto.subtle) { showLogin("Anmeldung nicht möglich: Der Browser erlaubt die Prüfung nur über HTTPS."); return; }
+  const hash = await sha256Hex(pwEl.value);
+  if (!id || hash !== ACCOUNTS[id].hash) {
+    showLogin("Name oder Passwort falsch. Bitte erneut versuchen.");
+    pwEl.value = "";
+    pwEl.focus();
+    return;
+  }
+  currentPlayer = id;
+  sessionStorage.setItem(SESSION_KEY, id);
+  pwEl.value = "";
+  showMessage("");
+  showApp();
+});
+
+document.getElementById("logout-btn").addEventListener("click", () => {
+  closePlayerReset();
+  currentPlayer = null;
+  sessionStorage.removeItem(SESSION_KEY);
+  showMessage("");
+  document.getElementById("login-name").value = "";
+  showLogin();
+  document.getElementById("login-name").focus();
+});
+
 document.querySelector("#market tbody").addEventListener("click", e => {
   const btn = e.target.closest("button");
   if (!btn) return;
@@ -861,9 +918,9 @@ function setupConfirm(buttonId, getQuestion, onConfirm) {
 }
 
 const closePlayerReset = setupConfirm("reset-btn",
-  () => `Wirklich zurücksetzen? Das Depot von ${PLAYERS[currentPlayer].label} (Cash, Bestand, Trades, Verlauf) wird auf 10.000 € zurückgesetzt. Der andere Spieler bleibt unverändert.`,
+  () => `Wirklich zurücksetzen? Das Depot von ${ACCOUNTS[currentPlayer].label} (Cash, Bestand, Trades, Verlauf) wird auf 10.000 € zurückgesetzt. Die anderen Konten bleiben unverändert.`,
   () => {
-    const label = PLAYERS[currentPlayer].label;
+    const label = ACCOUNTS[currentPlayer].label;
     state.players[currentPlayer] = defaultPlayer();
     saveState();
     render();
@@ -871,22 +928,19 @@ const closePlayerReset = setupConfirm("reset-btn",
   });
 
 setupConfirm("reset-game-btn",
-  () => "Wirklich zurücksetzen? Für Player 1 UND Player 2 werden Guthaben (zurück auf 10.000 €), Portfolios, Trade-Logs und Portfolio-Verläufe gelöscht. Das lässt sich nicht rückgängig machen.",
+  () => "Wirklich zurücksetzen? Für ALLE vier Konten werden Guthaben (zurück auf 10.000 €), Portfolios, Trade-Logs und Portfolio-Verläufe gelöscht. Das lässt sich nicht rückgängig machen.",
   () => {
-    state = { current: "p1", players: Object.fromEntries(Object.keys(PLAYERS).map(k => [k, defaultPlayer()])) };
-    currentPlayer = "p1";
+    state = { accounts: true, players: Object.fromEntries(Object.keys(ACCOUNTS).map(k => [k, defaultPlayer()])) };
     saveState();
     render();
-    showMessage("Das gesamte Spiel wurde zurückgesetzt – beide Spieler starten wieder mit 10.000 €.", "ok");
+    showMessage("Das gesamte Spiel wurde zurückgesetzt – alle vier Konten starten wieder mit 10.000 €.", "ok");
   });
 
-// Offene Depot-Abfrage beim Spielerwechsel schließen (sie nennt den Spieler)
-["btn-p1", "btn-p2"].forEach(id => document.getElementById(id).addEventListener("click", closePlayerReset));
 
 // Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
 for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
 applyStockPrices();
 saveState();
-render();
+if (currentPlayer) showApp(); else showLogin();
 refreshPrices();
 setInterval(refreshPrices, 60 * 1000);
