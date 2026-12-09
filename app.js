@@ -100,10 +100,21 @@ function loadState() {
   return { current: "p1", players: { p1: defaultPlayer(), p2: defaultPlayer() } };
 }
 
-// Ältere Stände ohne Verlauf ergänzen
-for (const p of Object.values(state.players)) {
-  if (!Array.isArray(p.history)) p.history = [];
+// Ältere Stände ohne Verlauf ergänzen, alte Log-Texte in { t, text } umwandeln
+function parseOldLogTime(entry) {
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}),\s*(\d{1,2}):(\d{2}):(\d{2})/.exec(entry);
+  return m ? new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5], +m[6]).getTime() : 0;
 }
+function migrateState() {
+  for (const p of Object.values(state.players)) {
+    if (!Array.isArray(p.history)) p.history = [];
+    if (!Array.isArray(p.log)) p.log = [];
+    p.log = p.log.map(e => typeof e === "string"
+      ? { t: parseOldLogTime(e), text: e.replace(/^.*? Uhr – /, "") }
+      : e);
+  }
+}
+migrateState();
 
 function saveState() {
   state.current = currentPlayer;
@@ -521,8 +532,7 @@ function trade(symbol, rawQty, side) {
 }
 
 function addLog(p, text) {
-  const time = new Date().toLocaleString("de-DE");
-  p.log.unshift(`${time} Uhr – ${text}`);
+  p.log.unshift({ t: Date.now(), text });
   p.log = p.log.slice(0, 100);
 }
 
@@ -558,10 +568,16 @@ function render() {
   renderMarket();
   renderPortfolioChart();
 
-  // Trade-Log
-  const logEl = document.getElementById("trade-log");
-  logEl.innerHTML = p.log.map(entry => `<li>${entry}</li>`).join("");
-  document.getElementById("log-empty").style.display = p.log.length ? "none" : "block";
+  // Gemeinsames Trade-Log beider Spieler, neueste zuerst
+  const entries = Object.keys(PLAYERS)
+    .flatMap(key => state.players[key].log.map(e => ({ ...e, key })))
+    .sort((a, b) => b.t - a.t)
+    .slice(0, 200);
+  document.getElementById("trade-log").innerHTML = entries.map(e => {
+    const time = e.t ? new Date(e.t).toLocaleString("de-DE") + " Uhr" : "";
+    return `<li><span class="log-player ${e.key}">${PLAYERS[e.key].label}</span> <span class="log-time">${time}</span><br>${e.text}</li>`;
+  }).join("");
+  document.getElementById("log-empty").style.display = entries.length ? "none" : "block";
 }
 
 // ---------- Suche / Filter ----------

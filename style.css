@@ -36,6 +36,10 @@ button.danger.strong:hover { background: #b91c1c; }
 .confirm-box { border: 1px solid #991b1b; background: #2a0f12; border-radius: 8px; padding: 0.65rem 0.75rem; }
 .confirm-text { margin: 0 0 0.5rem; color: #fecaca; font-weight: bold; }
 .confirm-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.log-player { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.8rem; font-weight: bold; color: #0f172a; }
+.log-player.p1 { background: #60a5fa; }
+.log-player.p2 { background: #f59e0b; }
+.log-time { color: #94a3b8; font-size: 0.85rem; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }

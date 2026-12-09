@@ -21,7 +21,8 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 - Fehler (zu wenig Cash, kein Bestand, ungültige Stückzahl) und erfolgreiche
   Trades werden als Meldung direkt in der Seite angezeigt (keine Pop-ups).
 - Die Rangliste vergleicht den Gesamtwert (Cash + Depotwert) beider Spieler.
-- Trade-Log zeigt die letzten Trades des aktiven Spielers.
+- Gemeinsames Trade-Log für beide Spieler: jeder Eintrag mit Spielername
+  (Player 1 / Player 2) und Zeit, neueste zuerst.
 - „Eigenes Depot zurücksetzen (nur aktiver Spieler)“ setzt nur den aktiven
   Spieler wieder auf 10.000 €.
 
