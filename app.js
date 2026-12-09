@@ -88,12 +88,13 @@ function totalValue(p) { return p.cash + holdingsValue(p); }
 
 async function fetchCrypto() {
   const ids = ASSETS.filter(a => a.type === "crypto").map(a => a.coingecko).join(",");
-  const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=eur`);
+  const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=eur&include_24hr_change=true`);
   if (!res.ok) throw new Error("CoinGecko HTTP " + res.status);
   const data = await res.json();
   for (const a of ASSETS.filter(x => x.type === "crypto")) {
     if (data[a.coingecko] && data[a.coingecko].eur) {
-      prices[a.symbol] = { price: data[a.coingecko].eur, live: true };
+      const ch = data[a.coingecko].eur_24h_change;
+      prices[a.symbol] = { price: data[a.coingecko].eur, live: true, change24h: typeof ch === "number" ? ch : null };
     }
   }
 }
@@ -326,6 +327,39 @@ async function renderAssetChart() {
   noteEl.innerHTML = `<span class="${change >= 0 ? "pos" : "neg"}">${change >= 0 ? "+" : ""}${change.toFixed(2).replace(".", ",")} %</span> im Zeitraum. ${note}`;
 }
 
+// ---------- Marktübersicht ----------
+
+// Tagesveränderung in %: Krypto echt (CoinGecko 24h), sonst aus dem
+// simulierten Fallback-Verlauf der letzten 24 Stunden.
+function dailyChange(a) {
+  const pr = prices[a.symbol];
+  if (pr && pr.live && typeof pr.change24h === "number") return { pct: pr.change24h, simulated: false };
+  const s = fallbackSeries(a, 1);
+  return { pct: (s[s.length - 1].v - s[0].v) / s[0].v * 100, simulated: true };
+}
+
+function fmtPct(n) {
+  return (n >= 0 ? "+" : "") + n.toFixed(2).replace(".", ",") + " %";
+}
+
+function renderOverview() {
+  const rows = ASSETS.map(a => ({ a, price: (prices[a.symbol] || { price: a.fallback }).price, ...dailyChange(a) }));
+  const tile = r => `<button class="tile" data-asset="${r.a.symbol}" title="Kursverlauf anzeigen">
+      <span class="tile-sym">${r.a.symbol}</span>
+      <span class="tile-name">${r.a.name}</span>
+      <span class="tile-price">${fmtPrice(r.price)}</span>
+      <span class="tile-chg ${r.pct >= 0 ? "pos" : "neg"}">${fmtPct(r.pct)}${r.simulated ? "*" : ""}</span>
+    </button>`;
+  document.getElementById("overview-grid").innerHTML = rows.map(tile).join("");
+
+  const sorted = [...rows].sort((x, y) => y.pct - x.pct);
+  const item = r => `<li><button class="link" data-asset="${r.a.symbol}">${r.a.name}</button> <span class="${r.pct >= 0 ? "pos" : "neg"}">${fmtPct(r.pct)}${r.simulated ? "*" : ""}</span></li>`;
+  const gainers = sorted.filter(r => r.pct > 0).slice(0, 3);
+  const losers = sorted.filter(r => r.pct < 0).reverse().slice(0, 3);
+  document.getElementById("top-gainers").innerHTML = gainers.length ? gainers.map(item).join("") : `<li class="hint">Keine</li>`;
+  document.getElementById("top-losers").innerHTML = losers.length ? losers.map(item).join("") : `<li class="hint">Keine</li>`;
+}
+
 // ---------- Handeln ----------
 
 function trade(symbol, qty, side) {
@@ -388,6 +422,7 @@ function render() {
     `<tr><td>${i + 1}</td><td>${r.label}${r.key === currentPlayer ? " (du)" : ""}</td><td>${fmtEUR(r.total)}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.pnl >= 0 ? "+" : ""}${fmtEUR(r.pnl)}</td></tr>`
   ).join("");
 
+  renderOverview();
   renderMarket();
   renderPortfolioChart();
 
@@ -448,6 +483,10 @@ document.querySelector("#market tbody").addEventListener("click", e => {
     const qty = parseInt(document.getElementById(`qty-${btn.dataset.symbol}`).value, 10);
     trade(btn.dataset.symbol, qty, btn.dataset.side);
   }
+});
+document.getElementById("overview-card").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-asset]");
+  if (btn) selectAsset(btn.dataset.asset);
 });
 document.getElementById("asset-search").addEventListener("input", renderMarket);
 document.getElementById("asset-type").addEventListener("change", renderMarket);

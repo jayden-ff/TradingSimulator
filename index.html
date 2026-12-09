@@ -39,6 +39,22 @@
     <p class="hint">Kurse aktualisieren sich alle 60 Sekunden. <button id="refresh-btn">Jetzt aktualisieren</button></p>
   </section>
 
+  <section class="card" id="overview-card">
+    <h2>Marktübersicht</h2>
+    <div class="movers">
+      <div>
+        <h3>Tagesgewinner</h3>
+        <ol id="top-gainers"></ol>
+      </div>
+      <div>
+        <h3>Tagesverlierer</h3>
+        <ol id="top-losers"></ol>
+      </div>
+    </div>
+    <div class="overview-grid" id="overview-grid"></div>
+    <p class="hint">Veränderung der letzten 24 Stunden. Krypto: echte Werte von CoinGecko. * = simuliert aus den Fallback-Daten (Aktien bzw. wenn CoinGecko nicht erreichbar ist), keine echten Kurse.</p>
+  </section>
+
   <section class="card">
     <h2>Portfolio-Verlauf</h2>
     <div id="portfolio-chart" class="chart-wrap"></div>

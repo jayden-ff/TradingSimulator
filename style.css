@@ -44,5 +44,18 @@ button.danger { background: transparent; border-color: #991b1b; color: #f87171; 
 .filter-bar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
 .filter-bar input, .filter-bar select { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 0.95rem; }
 .filter-bar input { flex: 1; min-width: 0; }
+.movers { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 0.75rem; }
+.movers h3 { margin: 0 0 0.35rem; font-size: 0.95rem; color: #cbd5e1; }
+.movers ol { margin: 0; padding-left: 1.3rem; }
+.movers li { padding: 0.15rem 0; }
+button.link { background: none; border: none; padding: 0; color: #e2e8f0; text-decoration: underline dotted #64748b; text-underline-offset: 3px; font-size: 0.95rem; }
+button.link:hover { background: none; color: #93c5fd; }
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
+.tile { display: flex; flex-direction: column; gap: 0.1rem; text-align: left; padding: 0.6rem 0.7rem; background: #0f172a; border: 1px solid #334155; border-radius: 10px; }
+.tile:hover { background: #172033; border-color: #475569; }
+.tile-sym { font-weight: bold; }
+.tile-name { color: #94a3b8; font-size: 0.8rem; }
+.tile-price { font-size: 0.95rem; white-space: nowrap; }
+.tile-chg { font-size: 0.9rem; font-weight: bold; }
 footer { text-align: center; color: #64748b; font-size: 0.85rem; padding: 0 1rem 2rem; }
 @media (max-width: 600px) { th:nth-child(4), td:nth-child(4) { display: none; } }

@@ -36,6 +36,11 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
     gilt das auch für Krypto.
 - **Suche/Filter:** Suchfeld über der Markttabelle filtert nach Name oder
   Kürzel (Groß-/Kleinschreibung egal), zusätzlich Filter Alle / Aktien / Krypto.
+- **Marktübersicht (ohne Nachrichten):** Kacheln mit Kurs und
+  24-Stunden-Veränderung aller Assets sowie Top 3 Tagesgewinner und
+  Tagesverlierer. Krypto-Werte kommen echt von CoinGecko
+  (`include_24hr_change`), Aktien-Werte sind aus dem Fallback-Verlauf
+  simuliert und mit * markiert. Klick auf ein Asset öffnet dessen Kursverlauf.
 
 ## Kurse (Live-Preise)
 
