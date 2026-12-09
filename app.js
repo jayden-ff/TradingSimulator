@@ -28,7 +28,52 @@ const PLAYERS = {
   p2: { label: "Player 2" },
 };
 
-let prices = {};          // symbol -> { price, live: bool }
+let prices = {};          // symbol -> { price, live: bool, simulated?: bool }
+
+// ---------- Simulierte Aktien-Drift (Fallback) ----------
+// Stooq ist per Browser blockiert, statische Preise würden sich nie bewegen.
+// Deshalb bekommt jeder Aktien-Fallbackpreis einen langsamen, deterministischen
+// Random Walk: ein kleiner Schritt pro Stunde (Seed = Symbol + Stunde),
+// dazwischen linear interpoliert. Alle Geräte sehen zur selben Zeit denselben
+// Preis. Ein leichter Zug zurück zum Fallback-Preis verhindert, dass der Kurs
+// über Monate davonläuft. Ausgangspunkt: Fallback-Preis am 09.12.2026 00:00 UTC.
+const SIM_ANCHOR_HOUR = Math.floor(Date.UTC(2026, 11, 9) / 3600000);
+const SIM_HOURLY_VOL = 0.003;   // max. ±0,3 % pro Stunde
+const SIM_REVERSION = 0.002;    // Zug zurück zum Fallback-Preis
+const simCache = {};            // symbol -> { [stunde]: preis }
+
+function simStep(asset, hour) {
+  const rnd = seededRandom(asset.symbol + "|" + hour);
+  return (rnd() - 0.5) * 2 * SIM_HOURLY_VOL;
+}
+
+function simPriceAtHour(asset, hour) {
+  const c = simCache[asset.symbol] || (simCache[asset.symbol] = { [SIM_ANCHOR_HOUR]: asset.fallback });
+  if (c[hour] != null) return c[hour];
+  const dir = hour > SIM_ANCHOR_HOUR ? 1 : -1;
+  // vom nächstgelegenen bekannten Punkt aus weiterlaufen
+  let h = hour - dir;
+  while (c[h] == null) h -= dir;
+  let p = c[h];
+  while (h !== hour) {
+    if (dir > 0) {
+      h += 1;
+      p = p * (1 + simStep(asset, h) + SIM_REVERSION * Math.log(asset.fallback / p));
+    } else {
+      // vor dem Startpunkt (nur für Charts): rückwärts, ebenfalls mit Zug zum Fallback-Preis
+      p = p * (1 - simStep(asset, h) + SIM_REVERSION * Math.log(asset.fallback / p));
+      h -= 1;
+    }
+    c[h] = p;
+  }
+  return p;
+}
+
+function simPrice(asset, t = Date.now()) {
+  const x = t / 3600000, h = Math.floor(x), f = x - h;
+  const a = simPriceAtHour(asset, h), b = simPriceAtHour(asset, h + 1);
+  return a + (b - a) * f;
+}
 let state = loadState();
 let currentPlayer = state.current || "p1";
 
@@ -125,8 +170,15 @@ async function fetchStocks() {
   }
 }
 
+function setSimulatedStockPrices() {
+  for (const a of ASSETS.filter(x => x.type === "stock")) {
+    prices[a.symbol] = { price: simPrice(a), live: false, simulated: true };
+  }
+}
+
 async function refreshPrices() {
   const statusEl = document.getElementById("price-status");
+  setSimulatedStockPrices(); // wird überschrieben, falls Stooq doch live liefert
   let liveCrypto = false, liveStocks = false;
   try { await fetchCrypto(); liveCrypto = true; } catch (e) { console.warn("Krypto-Kurse fehlgeschlagen:", e); }
   try { await fetchStocks(); liveStocks = true; } catch (e) { console.warn("Aktien-Kurse fehlgeschlagen:", e); }
@@ -141,10 +193,10 @@ async function refreshPrices() {
   if (liveCount === ASSETS.length) {
     statusEl.textContent = `Alle Kurse live (Stand ${now} Uhr).`;
   } else if (liveCount === 0) {
-    statusEl.textContent = `Keine Live-Kurse erreichbar (Stand ${now} Uhr) – es werden Fallback-Preise gezeigt.`;
+    statusEl.textContent = `Keine Live-Kurse erreichbar (Stand ${now} Uhr) – es werden Fallback-Preise gezeigt (Aktien mit simulierter Drift*).`;
   } else {
     const missing = ASSETS.filter(a => !prices[a.symbol].live).map(a => a.symbol).join(", ");
-    statusEl.textContent = `Teilweise live (Stand ${now} Uhr). Fallback-Preise bei: ${missing}.`;
+    statusEl.textContent = `Teilweise live (Stand ${now} Uhr). Fallback-Preise bei: ${missing} (Aktien mit simulierter Drift*).`;
   }
   recordHistory();
   render();
@@ -263,6 +315,14 @@ function seededRandom(seedStr) {
 // 30 Tage, der genau beim aktuellen (Fallback-)Preis endet. Keine echten Kurse!
 function fallbackSeries(asset, days) {
   const hourMs = 3600 * 1000;
+  if (asset.type === "stock") {
+    // gleiche simulierte Drift wie die aktuellen Aktienpreise
+    const now = Date.now(), end = Math.floor(now / hourMs) * hourMs;
+    const pts = [];
+    for (let i = days * 24; i >= 0; i--) pts.push({ t: end - i * hourMs, v: simPriceAtHour(asset, end / hourMs - i) });
+    if (now > end) pts.push({ t: now, v: simPrice(asset, now) });
+    return pts;
+  }
   const end = Math.floor(Date.now() / hourMs) * hourMs;
   const rnd = seededRandom(asset.symbol + new Date(end).toDateString());
   const vol = asset.type === "crypto" ? 0.008 : 0.004;
@@ -322,7 +382,7 @@ async function renderAssetChart() {
     if (selectedAsset !== a || selectedDays !== days) return; // inzwischen umgeschaltet
   } else {
     points = fallbackSeries(a, days);
-    note = "Aktien: simulierter Verlauf aus den Fallback-Daten (keine echten Kurse), endet beim aktuellen Preis.";
+    note = "Aktien: simulierter Verlauf (Fallback-Preis mit simulierter Drift*, keine echten Kurse) – passt zu den Handelspreisen.";
   }
   const first = points[0].v, last = points[points.length - 1].v;
   const change = (last - first) / first * 100;
@@ -346,6 +406,10 @@ function drawAssetChart() {
 function dailyChange(a) {
   const pr = prices[a.symbol];
   if (pr && pr.live && typeof pr.change24h === "number") return { pct: pr.change24h, simulated: false };
+  if (a.type === "stock") {
+    const now = Date.now(), cur = simPrice(a, now), prev = simPrice(a, now - 24 * 3600 * 1000);
+    return { pct: (cur - prev) / prev * 100, simulated: true };
+  }
   const s = fallbackSeries(a, 1);
   return { pct: (s[s.length - 1].v - s[0].v) / s[0].v * 100, simulated: true };
 }
@@ -509,7 +573,7 @@ function renderMarket() {
     const pr = prices[a.symbol] || { price: a.fallback, live: false };
     const held = p.holdings[a.symbol] || 0;
     return `<tr>
-      <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : " · Fallback"}</span></td>
+      <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : pr.simulated ? " · simuliert*" : " · Fallback"}</span></td>
       <td class="c-price">${fmtPrice(pr.price)}</td>
       <td class="c-held" data-label="Bestand">${fmtQty(held)}</td>
       <td class="c-value" data-label="Wert">${fmtEUR(held * pr.price)}</td>
@@ -610,6 +674,7 @@ setupConfirm("reset-game-btn",
 
 // Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
 for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
+setSimulatedStockPrices();
 saveState();
 render();
 refreshPrices();

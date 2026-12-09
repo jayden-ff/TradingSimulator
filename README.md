@@ -78,6 +78,14 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   ebenfalls / liefert 429). Wer echte Live-Aktienkurse will, braucht einen
   API-Key (z. B. Finnhub, Twelve Data, Alpha Vantage) und müsste `fetchStocks()`
   in `app.js` entsprechend umbauen.
+- **Simulierte Kursdrift für Aktien:** Damit Aktien trotzdem Gewinn oder
+  Verlust bringen können, laufen die Fallback-Preise als langsamer,
+  deterministischer Random Walk (Schritt pro Stunde, Seed = Symbol + Stunde,
+  max. ±0,3 %/Stunde, leichter Zug zurück zum Fallback-Preis, dazwischen
+  linear interpoliert; Start 09.12.2026 00:00 UTC beim Fallback-Preis). Alle
+  Geräte sehen zur selben Zeit denselben Preis. Kursverlauf, Marktübersicht
+  und Tagesänderung nutzen dieselbe Drift; alles ist als simuliert (*)
+  gekennzeichnet.
 - **CoinGecko Free:** ohne Key, Ratenlimit ca. 10–30 Anfragen/Minute. Bei
   60-Sekunden-Intervall kein Problem, bei vielen Spielern gleichzeitig kann
   der Abruf kurzzeitig fehlschlagen – dann greift ebenfalls der Fallback.
