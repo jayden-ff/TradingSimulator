@@ -1,18 +1,48 @@
-# TradingSimulator – Player 1 vs. Player 2
+# TradingSimulator
 
 Einfache Single-Page-Web-App (kein Build-Schritt, läuft direkt auf GitHub Pages).
 Fake-Geld, echte Kurse – wer macht mehr draus?
 
 ## Start
 
-Einfach `index.html` im Browser öffnen oder das Repo auf GitHub Pages
-veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
+Einfach das Repo auf GitHub Pages veröffentlichen (Settings → Pages → Branch
+`main`, Ordner `/ (root)`). Der Login braucht HTTPS (Web Crypto), lokal also
+z. B. über `http://localhost` statt per Doppelklick auf `index.html`.
+
+## Konten und Anmeldung
+
+Es gibt genau vier feste Spiel-Konten, eine Registrierung gibt es nicht:
+
+| Konto | |
+|---|---|
+| Jayden | |
+| Mohammed | |
+| shmub | Jaydens Assistent |
+| Mohammeds Muse | Mos Assistent |
+
+- Beim Öffnen der Seite erscheint zuerst die Anmeldung mit Name und Passwort.
+  Der Name ist unabhängig von Groß-/Kleinschreibung. Falscher Name oder falsches
+  Passwort zeigt eine Fehlermeldung in der Seite.
+- Nach dem Login steht oben der Kontoname; „Abmelden“ wechselt das Konto. Die
+  Anmeldung gilt für den aktuellen Browser-Tab (bleibt bei Neuladen erhalten,
+  endet beim Schließen des Tabs).
+- Jedes Konto hat eigenes Cash, eigenes Depot, eigenen Trade-Log und eigenen
+  Portfolio-Verlauf. Wer sich wieder anmeldet, findet seinen Stand wieder.
+- Ältere Spielstände aus der Version mit Player 1 / Player 2 werden einmalig
+  übernommen: Player 1 → Jayden, Player 2 → Mohammed.
+
+**Wichtig – nur ein Spiel-Login, keine echte Sicherheit:** Im Code stehen keine
+Passwörter, nur ihre SHA-256-Hashes; beim Login wird der Hash der Eingabe
+(`crypto.subtle`) verglichen. Das schützt nur vor versehentlichem Mitlesen:
+Hashes kurzer Passwörter lassen sich leicht erraten, jeder kann den Code im
+Browser ändern, und alle Daten liegen unverschlüsselt im localStorage. Es geht
+nur um Fake-Geld – keine echten Passwörter verwenden. Außerdem gilt: Ohne Server
+liegt jeder Spielstand nur im Browser des jeweiligen Geräts. Wer sich auf einem
+anderen Gerät anmeldet, startet dort mit eigenem Stand (10.000 €).
 
 ## Spielregeln
 
-- Jeder Spieler startet mit **10.000 € Fake-Geld**.
-- Spielerwechsel oben auf der Seite (Player 1 / Player 2). Jeder hat sein
-  eigenes Depot, gespeichert im Browser (localStorage).
+- Jedes Konto startet mit **10.000 € Fake-Geld**.
 - Handelbar:
   - Aktien: Apple (AAPL), Tesla (TSLA), Nvidia (NVDA), Telekom (DTE.DE), SAP (SAP.DE)
   - Krypto: Bitcoin (BTC), Ethereum (ETH), Solana (SOL)
@@ -20,15 +50,24 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   (0,01-Schritte, z. B. 0,05 BTC; Komma oder Punkt als Dezimaltrennzeichen).
 - Fehler (zu wenig Cash, kein Bestand, ungültige Stückzahl) und erfolgreiche
   Trades werden als Meldung direkt in der Seite angezeigt (keine Pop-ups).
-- Die Rangliste vergleicht den Gesamtwert (Cash + Depotwert) beider Spieler.
-- Gemeinsames Trade-Log für beide Spieler: jeder Eintrag mit Spielername
-  (Player 1 / Player 2) und Zeit, neueste zuerst.
-- „Eigenes Depot zurücksetzen (nur aktiver Spieler)“ setzt nur den aktiven
-  Spieler wieder auf 10.000 €.
+- Trade-Log: „Meine Trades“ (Standard) oder „Alle Konten“ mit Kontoname und Zeit.
+- „Eigenes Depot zurücksetzen (nur dieses Konto)“ setzt nur das angemeldete
+  Konto wieder auf 10.000 €.
+
+## Rangliste und Sieger
+
+- Die Tabelle zeigt alle vier Konten nach aktuellem Gesamtwert (Cash + Depot).
+- **Gesamtsieger:** höchster aktueller Gesamtwert (nur wenn jemand im Plus ist).
+- **Wochen-, Monats- und Jahressieger:** größter Gewinn im laufenden
+  Kalender-Zeitraum (Woche ab Montag, Monat ab dem 1., Jahr ab 1. Januar):
+  aktueller Wert minus Wert zu Beginn des Zeitraums (letzter Punkt im
+  Portfolio-Verlauf davor; ohne Verlauf zählen 10.000 € als Startwert).
+- Gibt es im Zeitraum noch keine Daten oder ist niemand im Plus, steht dort
+  „noch kein Gewinner“.
 
 ## Funktionen
 
-- **Portfolio-Verlauf:** Der Gesamtwert beider Spieler wird bei jeder
+- **Portfolio-Verlauf:** Der Gesamtwert aller vier Konten wird bei jeder
   Kursaktualisierung (höchstens ein Punkt pro Minute) im Browser gespeichert
   und als Linien-Chart angezeigt (eigenes SVG, keine Bibliothek). Bei mehr als
   600 Punkten werden ältere Punkte ausgedünnt. Die Y-Achse zeigt mindestens
@@ -53,9 +92,9 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
   (Kurs, Bestand, Wert, große Kauf-/Verkaufsbuttons), Abstände und Schriften
   werden kompakter, Charts zeichnen sich in der echten Pixelbreite neu (auch
   beim Drehen des Geräts), Eingabefelder nutzen 16 px gegen den iOS-Auto-Zoom.
-- **Spiel zurücksetzen:** Button „Gesamtes Spiel zurücksetzen (beide Spieler)“
+- **Spiel zurücksetzen:** Button „Gesamtes Spiel zurücksetzen (alle Konten)“
   am Seitenende setzt nach einer Sicherheitsabfrage Guthaben, Portfolios, Trade-Logs und
-  Verläufe beider Spieler auf den Start (10.000 €) zurück. Beide Resets
+  Verläufe aller vier Konten auf den Start (10.000 €) zurück. Beide Resets
   bestätigen zweistufig direkt in der Seite (kein confirm()-Pop-up):
   „Wirklich zurücksetzen?“ → „Ja, zurücksetzen“ oder „Abbrechen“.
 
@@ -126,7 +165,7 @@ liefert, sonst den simulierten Verlauf mit Hinweis.
   und Tagesänderung nutzen dieselbe Drift; alles ist als simuliert (*)
   gekennzeichnet.
 - **CoinGecko Free:** ohne Key, Ratenlimit ca. 10–30 Anfragen/Minute. Bei
-  60-Sekunden-Intervall kein Problem, bei vielen Spielern gleichzeitig kann
+  60-Sekunden-Intervall kein Problem, bei vielen Geräten gleichzeitig kann
   der Abruf kurzzeitig fehlschlagen – dann greift ebenfalls der Fallback.
   Getestet am 09.12.2026: BTC 44.678 €, ETH 1.328,45 €, SOL 55,93 € – live.
 - Alle Depots liegen nur im jeweiligen Browser (localStorage) – es gibt
@@ -137,5 +176,5 @@ liefert, sonst den simulierten Verlauf mit Hinweis.
 
 - `index.html` – Seite (Deutsch)
 - `style.css` – Design
-- `app.js` – Logik, Kurse, Depot, Rangliste
+- `app.js` – Logik, Login (nur Passwort-Hashes), Kurse, Depot, Rangliste
 - `README.md` – diese Datei
