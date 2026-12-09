@@ -1,4 +1,4 @@
-// TradingSimulator – Jayden vs. Mohammed
+// TradingSimulator – Player 1 vs. Player 2
 // Fake-Geld (10.000 € Startkapital pro Spieler), echte Kurse wo möglich.
 // Krypto: CoinGecko Simple Price API (EUR). Aktien: Stooq CSV (Versuch –
 // Stand 09.12.2026 ist Stooq per Browser-Fetch blockiert: q/l/ liefert 404,
@@ -22,13 +22,13 @@ const ASSETS = [
 ];
 
 const PLAYERS = {
-  jayden:   { label: "Jayden" },
-  mohammed: { label: "Mohammed" },
+  p1: { label: "Player 1" },
+  p2: { label: "Player 2" },
 };
 
 let prices = {};          // symbol -> { price, live: bool }
 let state = loadState();
-let currentPlayer = state.current || "jayden";
+let currentPlayer = state.current || "p1";
 
 function defaultPlayer() {
   return { cash: START_CAPITAL, holdings: {}, log: [] };
@@ -39,10 +39,18 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.players && parsed.players.jayden && parsed.players.mohammed) return parsed;
+      if (parsed.players && parsed.players.p1 && parsed.players.p2) return parsed;
+      // Älterer Stand mit anderen Spieler-Schlüsseln: Reihenfolge übernehmen
+      // (erster Spieler -> Player 1, zweiter -> Player 2).
+      const old = parsed.players ? Object.values(parsed.players) : [];
+      if (old.length === 2) {
+        const keys = Object.keys(parsed.players);
+        const current = keys.indexOf(parsed.current) === 1 ? "p2" : "p1";
+        return { current, players: { p1: old[0], p2: old[1] } };
+      }
     }
   } catch (e) { /* kaputter Stand -> neu anfangen */ }
-  return { current: "jayden", players: { jayden: defaultPlayer(), mohammed: defaultPlayer() } };
+  return { current: "p1", players: { p1: defaultPlayer(), p2: defaultPlayer() } };
 }
 
 function saveState() {
@@ -182,8 +190,8 @@ function render() {
   pnlEl.textContent = (pnl >= 0 ? "+" : "") + fmtEUR(pnl);
   pnlEl.className = "value " + (pnl >= 0 ? "pos" : "neg");
 
-  document.getElementById("btn-jayden").classList.toggle("active", currentPlayer === "jayden");
-  document.getElementById("btn-mohammed").classList.toggle("active", currentPlayer === "mohammed");
+  document.getElementById("btn-p1").classList.toggle("active", currentPlayer === "p1");
+  document.getElementById("btn-p2").classList.toggle("active", currentPlayer === "p2");
 
   // Rangliste
   const rows = Object.keys(PLAYERS).map(key => {
@@ -227,8 +235,8 @@ function render() {
 
 // ---------- Events ----------
 
-document.getElementById("btn-jayden").addEventListener("click", () => { currentPlayer = "jayden"; saveState(); render(); });
-document.getElementById("btn-mohammed").addEventListener("click", () => { currentPlayer = "mohammed"; saveState(); render(); });
+document.getElementById("btn-p1").addEventListener("click", () => { currentPlayer = "p1"; saveState(); render(); });
+document.getElementById("btn-p2").addEventListener("click", () => { currentPlayer = "p2"; saveState(); render(); });
 document.getElementById("refresh-btn").addEventListener("click", refreshPrices);
 document.getElementById("reset-btn").addEventListener("click", () => {
   if (!confirm(`Depot von ${PLAYERS[currentPlayer].label} wirklich zurücksetzen? Cash und Bestand gehen verloren.`)) return;

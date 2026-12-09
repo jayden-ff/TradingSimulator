@@ -1,4 +1,4 @@
-# TradingSimulator – Jayden vs. Mohammed
+# TradingSimulator – Player 1 vs. Player 2
 
 Einfache Single-Page-Web-App (kein Build-Schritt, läuft direkt auf GitHub Pages).
 Fake-Geld, echte Kurse – wer macht mehr draus?
@@ -11,7 +11,7 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 ## Spielregeln
 
 - Jeder Spieler startet mit **10.000 € Fake-Geld**.
-- Spielerwechsel oben auf der Seite (Jayden / Mohammed). Jeder hat sein
+- Spielerwechsel oben auf der Seite (Player 1 / Player 2). Jeder hat sein
   eigenes Depot, gespeichert im Browser (localStorage).
 - Handelbar:
   - Aktien: Apple (AAPL), Tesla (TSLA), Nvidia (NVDA), Telekom (DTE.DE), SAP (SAP.DE)
