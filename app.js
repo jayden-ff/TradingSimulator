@@ -149,7 +149,7 @@ async function fetchCrypto() {
   for (const a of ASSETS.filter(x => x.type === "crypto")) {
     if (data[a.coingecko] && data[a.coingecko].eur) {
       const ch = data[a.coingecko].eur_24h_change;
-      prices[a.symbol] = { price: data[a.coingecko].eur, live: true, change24h: typeof ch === "number" ? ch : null };
+      prices[a.symbol] = { price: data[a.coingecko].eur, live: true, at: Date.now(), change24h: typeof ch === "number" ? ch : null };
     }
   }
 }
@@ -264,6 +264,55 @@ async function fetchStocks() {
   if (missing.length === stocks.length) throw new Error("Keine Live-Quelle für Aktien erreichbar");
 }
 
+function fmtTime(t) {
+  return new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+}
+
+// Zustand eines Kurses: "live" (frisch abgerufen), "real" (letzter echter Kurs,
+// Abruf gerade nicht erreichbar), "sim" (simulierte Drift) oder "fallback" (fester Wert)
+function priceState(a) {
+  const pr = prices[a.symbol] || {};
+  if (pr.live) return "live";
+  if (pr.real) return "real";
+  return pr.simulated ? "sim" : "fallback";
+}
+
+function sourceShort(src) {
+  return (src || "").replace("Yahoo Finance via ", "Yahoo/");
+}
+
+// Kennzeichnung pro Asset (Markttabelle)
+function priceBadge(a) {
+  const pr = prices[a.symbol] || {};
+  switch (priceState(a)) {
+    case "live": return `<span class="badge live" title="Echter Kurs, abgerufen ${fmtTime(pr.at || Date.now())}">live · ${a.type === "crypto" ? "CoinGecko" : sourceShort(pr.source)}</span>`;
+    case "real": return `<span class="badge real" title="Echter Kurs, aber Live-Abruf gerade nicht erreichbar">letzter echter Kurs · ${fmtTime(pr.at)}</span>`;
+    case "sim":  return `<span class="badge sim" title="Keine Live-Quelle erreichbar – simulierte Kursdrift, kein echter Kurs">simuliert*</span>`;
+    default:     return `<span class="badge sim" title="Fester Fallback-Preis, kein echter Kurs">Fallback*</span>`;
+  }
+}
+
+function statusText() {
+  const now = fmtTime(Date.now());
+  const crypto = ASSETS.filter(a => a.type === "crypto"), stocks = ASSETS.filter(a => a.type === "stock");
+  const cLive = crypto.filter(a => priceState(a) === "live").length;
+  const cPart = cLive === crypto.length ? "Krypto <b class=\"pos\">live</b> (CoinGecko)"
+    : cLive ? `Krypto teilweise live (CoinGecko), Fallback* bei ${crypto.filter(a => priceState(a) !== "live").map(a => a.symbol).join(", ")}`
+    : "Krypto: CoinGecko nicht erreichbar – Fallback-Preise*";
+  const by = st => stocks.filter(a => priceState(a) === st);
+  const live = by("live"), real = by("real"), sim = by("sim");
+  const parts = [];
+  if (live.length === stocks.length) {
+    parts.push(`Aktien <b class="pos">live</b> via ${prices[live[0].symbol].source} (abgerufen ${fmtTime(Math.min(...live.map(a => prices[a.symbol].at)))})`);
+  } else {
+    if (live.length) parts.push(`live via ${prices[live[0].symbol].source}: ${live.map(a => a.symbol).join(", ")}`);
+    if (real.length) parts.push(`letzter echter Kurs (Live-Abruf gerade nicht erreichbar, neuer Versuch läuft): ${real.map(a => `${a.symbol} von ${fmtTime(prices[a.symbol].at)}`).join(", ")}`);
+    if (sim.length) parts.push(`<b class="neg">simuliert*</b> (keine Live-Quelle erreichbar, keine echten Kurse): ${sim.map(a => a.symbol).join(", ")}`);
+    parts[0] = "Aktien " + parts[0];
+  }
+  return `Stand ${now}. ${cPart}. ${parts.join("; ")}.`;
+}
+
 // Aktienpreise setzen: frischer Live-Kurs (< 15 Min.), sonst letzter echter
 // Kurs (< 24 Std., als „zuletzt live“ gekennzeichnet), sonst simulierter Fallback
 function applyStockPrices() {
@@ -302,16 +351,7 @@ async function refreshPrices() {
     if (!prices[a.symbol]) prices[a.symbol] = { price: a.fallback, live: false };
   }
 
-  const liveCount = Object.values(prices).filter(p => p.live).length;
-  const now = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  if (liveCount === ASSETS.length) {
-    statusEl.textContent = `Alle Kurse live (Stand ${now} Uhr).`;
-  } else if (liveCount === 0) {
-    statusEl.textContent = `Keine Live-Kurse erreichbar (Stand ${now} Uhr) – es werden Fallback-Preise gezeigt (Aktien mit simulierter Drift*).`;
-  } else {
-    const missing = ASSETS.filter(a => !prices[a.symbol].live).map(a => a.symbol).join(", ");
-    statusEl.textContent = `Teilweise live (Stand ${now} Uhr). Fallback-Preise bei: ${missing} (Aktien mit simulierter Drift*).`;
-  }
+  statusEl.innerHTML = statusText();
   recordHistory();
   render();
 }
@@ -477,6 +517,33 @@ async function cryptoSeries(asset, days) {
   return points;
 }
 
+// Echter Aktien-Verlauf über Yahoo Finance (gleiche Quellen-Kette wie die Kurse)
+async function stockSeries(asset, days) {
+  const key = "yahoo|" + asset.symbol + "|" + days;
+  const cached = assetChartCache[key];
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.data;
+  const now = Math.floor(Date.now() / 1000);
+  const interval = days <= 1 ? "5m" : days <= 7 ? "30m" : "1h";
+  // 24 Std. am Wochenende/nachts wäre leer -> mindestens 4 Tage holen und danach kürzen
+  const fetchDays = days <= 1 ? 4 : days;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${YAHOO_SYMBOL[asset.symbol]}?interval=${interval}&period1=${now - fetchDays * 86400}&period2=${now}`;
+  const { json, source } = await fetchYahoo(url, j => j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].timestamp);
+  const res = json.chart.result[0], currency = res.meta.currency;
+  const closes = res.indicators.quote[0].close;
+  let points = res.timestamp.map((t, i) => ({ t: t * 1000, v: closes[i] }))
+    .filter(p => typeof p.v === "number")
+    .map(p => ({ t: p.t, v: toEUR(p.v, currency) }));
+  if (days <= 1 && points.length) {
+    // letzte 24 Handelsstunden-Daten: ab einem Tag vor dem letzten Punkt
+    const lastT = points[points.length - 1].t;
+    points = points.filter(p => p.t >= lastT - 86400 * 1000);
+  }
+  if (points.length < 2) throw new Error("Zu wenige Verlaufsdaten");
+  const data = { points, source, currency };
+  assetChartCache[key] = { at: Date.now(), data };
+  return data;
+}
+
 function selectAsset(symbol) {
   selectedAsset = ASSETS.find(a => a.symbol === symbol) || null;
   const card = document.getElementById("asset-card");
@@ -508,8 +575,17 @@ async function renderAssetChart() {
     }
     if (selectedAsset !== a || selectedDays !== days) return; // inzwischen umgeschaltet
   } else {
-    points = fallbackSeries(a, days);
-    note = "Aktien: simulierter Verlauf (Fallback-Preis mit simulierter Drift*, keine echten Kurse) – passt zu den Handelspreisen.";
+    chartEl.innerHTML = `<p class="hint">Verlauf wird geladen …</p>`;
+    try {
+      const r = await stockSeries(a, days);
+      points = r.points;
+      note = `Echte Verlaufswerte von ${r.source}${r.currency === "USD" ? " (USD, umgerechnet in EUR)" : " (EUR, Xetra)"}.`;
+    } catch (e) {
+      console.warn("Aktien-Kursverlauf fehlgeschlagen:", e);
+      points = fallbackSeries(a, days);
+      note = "Keine Live-Quelle erreichbar – <b>simulierter Verlauf</b> (Fallback-Preis mit simulierter Drift*, keine echten Kurse).";
+    }
+    if (selectedAsset !== a || selectedDays !== days) return;
   }
   const first = points[0].v, last = points[points.length - 1].v;
   const change = (last - first) / first * 100;
@@ -532,7 +608,7 @@ function drawAssetChart() {
 // simulierten Fallback-Verlauf der letzten 24 Stunden.
 function dailyChange(a) {
   const pr = prices[a.symbol];
-  if (pr && pr.live && typeof pr.change24h === "number") return { pct: pr.change24h, simulated: false };
+  if (pr && (pr.live || pr.real) && typeof pr.change24h === "number") return { pct: pr.change24h, simulated: false };
   if (a.type === "stock") {
     const now = Date.now(), cur = simPrice(a, now), prev = simPrice(a, now - 24 * 3600 * 1000);
     return { pct: (cur - prev) / prev * 100, simulated: true };
@@ -709,7 +785,7 @@ function renderMarket() {
     const pr = prices[a.symbol] || { price: a.fallback, live: false };
     const held = p.holdings[a.symbol] || 0;
     return `<tr>
-      <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}${pr.live ? "" : pr.simulated ? " · simuliert*" : " · Fallback"}</span></td>
+      <td class="c-asset"><button class="asset-link" data-asset="${a.symbol}" title="Kursverlauf anzeigen">${a.name}</button><br><span class="hint">${a.symbol} · ${a.type === "crypto" ? "Krypto" : "Aktie"}</span><br>${priceBadge(a)}</td>
       <td class="c-price">${fmtPrice(pr.price)}</td>
       <td class="c-held" data-label="Bestand">${fmtQty(held)}</td>
       <td class="c-value" data-label="Wert">${fmtEUR(held * pr.price)}</td>

@@ -40,6 +40,10 @@ button.danger.strong:hover { background: #b91c1c; }
 .log-player.p1 { background: #60a5fa; }
 .log-player.p2 { background: #f59e0b; }
 .log-time { color: #94a3b8; font-size: 0.85rem; }
+.badge { display: inline-block; margin-top: 0.15rem; padding: 0.02rem 0.4rem; border-radius: 999px; font-size: 0.72rem; font-weight: bold; border: 1px solid; white-space: nowrap; }
+.badge.live { color: #4ade80; border-color: #166534; background: #052e16; }
+.badge.real { color: #fbbf24; border-color: #92400e; background: #2a1a05; }
+.badge.sim { color: #f87171; border-color: #991b1b; background: #2a0f12; }
 .chart-wrap { width: 100%; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: #334155; stroke-width: 1; }

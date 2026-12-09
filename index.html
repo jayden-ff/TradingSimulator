@@ -53,7 +53,7 @@
       </div>
     </div>
     <div class="overview-grid" id="overview-grid"></div>
-    <p class="hint">Veränderung der letzten 24 Stunden. Krypto: echte Werte von CoinGecko. * = simuliert, keine echten Kurse: Aktien laufen als Fallback-Preis mit simulierter Kursdrift (bzw. Krypto, wenn CoinGecko nicht erreichbar ist).</p>
+    <p class="hint">Tagesveränderung: Krypto über 24 Stunden (CoinGecko), Aktien gegenüber dem Vortagesschluss (Yahoo Finance). * = simuliert, keine echten Kurse – nur wenn keine Live-Quelle erreichbar ist (Aktien laufen dann als Fallback-Preis mit simulierter Kursdrift).</p>
   </section>
 
   <section class="card">
@@ -105,7 +105,7 @@
 </main>
 
 <footer>
-  <p>Nur ein Spiel mit Fake-Geld – keine echten Käufe, keine Anlageberatung. Kurse: Krypto via CoinGecko, Aktien via Stooq (wenn der Abruf fehlschlägt: Fallback-Preise mit simulierter Kursdrift*, keine echten Kurse).</p>
+  <p>Nur ein Spiel mit Fake-Geld – keine echten Käufe, keine Anlageberatung. Kurse: Krypto via CoinGecko, Aktien via Yahoo Finance (über den CORS-Proxy allorigins; wenn keine Quelle erreichbar ist: Fallback-Preise mit simulierter Kursdrift*, keine echten Kurse).</p>
 </footer>
 
 <script src="app.js"></script>
