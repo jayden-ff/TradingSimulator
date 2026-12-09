@@ -1,9 +1,8 @@
 // TradingSimulator – Player 1 vs. Player 2
 // Fake-Geld (10.000 € Startkapital pro Spieler), echte Kurse wo möglich.
-// Krypto: CoinGecko Simple Price API (EUR). Aktien: Stooq CSV (Versuch –
-// Stand 09.12.2026 ist Stooq per Browser-Fetch blockiert: q/l/ liefert 404,
-// q/d/l/ verlangt eine JS-Bot-Prüfung. Aktien fallen daher fast immer auf
-// die Fallback-Preise zurück. Das wird in der Statuszeile angezeigt.
+// Krypto: CoinGecko Simple Price API (EUR). Aktien: Yahoo Finance über eine
+// Quellen-Kette mit CORS-Proxy (siehe „Live-Aktienkurse“ weiter unten). Ist
+// keine Quelle erreichbar, laufen die Aktien als simulierter Fallback (Drift).
 // Fallback-Preise: Stand 09.12.2026 (Krypto live von CoinGecko, Aktien aus
 // Finnhub/Bitpanda-Kursen desselben Tages, USD→EUR ca. 0,92).
 
@@ -13,11 +12,11 @@ const HISTORY_MIN_GAP_MS = 60 * 1000; // höchstens ein Verlaufspunkt pro Minute
 const HISTORY_MAX_POINTS = 600;        // danach werden ältere Punkte ausgedünnt
 
 const ASSETS = [
-  { symbol: "AAPL",   name: "Apple",    type: "stock",  stooq: "aapl.us", fallback: 325 },
-  { symbol: "TSLA",   name: "Tesla",    type: "stock",  stooq: "tsla.us", fallback: 335 },
-  { symbol: "NVDA",   name: "Nvidia",   type: "stock",  stooq: "nvda.us", fallback: 120 },
-  { symbol: "DTE.DE", name: "Telekom",  type: "stock",  stooq: "dte.de",  fallback: 26 },
-  { symbol: "SAP.DE", name: "SAP",      type: "stock",  stooq: "sap.de",  fallback: 191 },
+  { symbol: "AAPL",   name: "Apple",    type: "stock", fallback: 325 },
+  { symbol: "TSLA",   name: "Tesla",    type: "stock", fallback: 335 },
+  { symbol: "NVDA",   name: "Nvidia",   type: "stock", fallback: 120 },
+  { symbol: "DTE.DE", name: "Telekom",  type: "stock", fallback: 26 },
+  { symbol: "SAP.DE", name: "SAP",      type: "stock", fallback: 191 },
   { symbol: "BTC",    name: "Bitcoin",  type: "crypto", coingecko: "bitcoin",  fallback: 44678 },
   { symbol: "ETH",    name: "Ethereum", type: "crypto", coingecko: "ethereum", fallback: 1328 },
   { symbol: "SOL",    name: "Solana",   type: "crypto", coingecko: "solana",   fallback: 56 },
@@ -31,8 +30,8 @@ const PLAYERS = {
 let prices = {};          // symbol -> { price, live: bool, simulated?: bool }
 
 // ---------- Simulierte Aktien-Drift (Fallback) ----------
-// Stooq ist per Browser blockiert, statische Preise würden sich nie bewegen.
-// Deshalb bekommt jeder Aktien-Fallbackpreis einen langsamen, deterministischen
+// Nur aktiv, wenn keine Live-Quelle für Aktien erreichbar ist. Statische Preise
+// würden sich nie bewegen, deshalb bekommt jeder Aktien-Fallbackpreis einen langsamen, deterministischen
 // Random Walk: ein kleiner Schritt pro Stunde (Seed = Symbol + Stunde),
 // dazwischen linear interpoliert. Alle Geräte sehen zur selben Zeit denselben
 // Preis. Ein leichter Zug zurück zum Fallback-Preis verhindert, dass der Kurs
@@ -155,44 +154,148 @@ async function fetchCrypto() {
   }
 }
 
+// ---------- Live-Aktienkurse (Yahoo Finance über eine Quellen-Kette) ----------
+// Getestet am 09.12.2026 im Browser (Origin jayden-ff.github.io):
+// - Yahoo Finance direkt: liefert Daten, aber ohne CORS-Header -> im Browser geblockt.
+// - Stooq, Nasdaq-API, EODHD-Demo, Börse Frankfurt, Lang & Schwarz, Tradegate:
+//   ohne CORS-Header bzw. CORS-Prüfung / Bot-Schutz -> im Browser nicht nutzbar.
+// - Yahoo über den CORS-Proxy api.allorigins.win: funktioniert ohne API-Schlüssel,
+//   ist aber wackelig (oft 500/522, Antwortzeit 2-20 s).
+// Deshalb: Kette aus mehreren Wegen, der erste funktionierende gewinnt; Symbole,
+// die eine Quelle nicht liefert, werden bei der nächsten Quelle nachgefragt.
+// Nur wenn keine Quelle Kurse liefert, bleibt der simulierte Fallback (Drift).
+
+const YAHOO_SYMBOL = { "AAPL": "AAPL", "TSLA": "TSLA", "NVDA": "NVDA", "DTE.DE": "DTE.DE", "SAP.DE": "SAP.DE" };
+const STOCK_SOURCES = [
+  { name: "Yahoo Finance", url: u => u },
+  { name: "Yahoo Finance via allorigins", url: u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) },
+  { name: "Yahoo Finance via allorigins", url: u => "https://api.allorigins.win/get?url=" + encodeURIComponent(u), unwrap: j => JSON.parse(j.contents) },
+  { name: "Yahoo Finance via codetabs", url: u => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u) },
+];
+const STOCK_TIMEOUT_MS = 20000;   // allorigins antwortet teils erst nach 15 s
+const STOCK_MIN_INTERVAL_MS = 110 * 1000; // Proxy-Limits schonen: höchstens alle ~2 Minuten
+const LIVE_MAX_AGE_MS = 15 * 60 * 1000;   // so lange gilt ein Kurs als „live“
+const LAST_REAL_MAX_AGE_MS = 24 * 3600 * 1000; // danach: letzter echter Kurs statt Simulation
+const QUOTES_KEY = "trading-simulator-quotes-v1"; // letzte echte Aktienkurse (überlebt Reload)
+const STOCK_RETRY_MS = 20 * 1000;         // nach Fehlschlag schneller erneut versuchen
+let eurPerUsd = 0.92;                      // wird über frankfurter aktualisiert
+let preferredSource = 1;                   // zuletzt erfolgreiche Quelle zuerst probieren
+let lastStockFetch = 0;
+// symbol -> { price (EUR), change24h, at, marketTime, source }
+const stockQuotes = (() => {
+  try { return JSON.parse(localStorage.getItem(QUOTES_KEY)) || {}; } catch (e) { return {}; }
+})();
+
+async function fetchWithTimeout(url, ms = STOCK_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { signal: ctrl.signal, cache: "no-store" }); }
+  finally { clearTimeout(timer); }
+}
+
+// Holt eine Yahoo-URL über die Quellen-Kette. check(json) muss true liefern,
+// sonst gilt die Quelle als fehlgeschlagen. Gibt { json, source } zurück.
+async function fetchYahoo(yahooUrl, check = () => true) {
+  const order = [preferredSource, ...STOCK_SOURCES.keys()].filter((v, i, a) => a.indexOf(v) === i);
+  let lastErr;
+  for (const idx of order) {
+    const src = STOCK_SOURCES[idx];
+    try {
+      const res = await fetchWithTimeout(src.url(yahooUrl));
+      if (!res.ok) throw new Error(`${src.name}: HTTP ${res.status}`);
+      let json = await res.json();
+      if (src.unwrap) json = src.unwrap(json);
+      if (!check(json)) throw new Error(`${src.name}: unerwartetes Antwortformat`);
+      preferredSource = idx;
+      return { json, source: src.name };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("Keine Aktien-Quelle erreichbar");
+}
+
+async function fetchFx() {
+  for (const u of ["https://api.frankfurter.dev/v1/latest?from=USD&to=EUR", "https://api.frankfurter.app/latest?from=USD&to=EUR"]) {
+    try {
+      const fx = await fetchWithTimeout(u, 8000);
+      const fxData = await fx.json();
+      if (fxData.rates && fxData.rates.EUR) { eurPerUsd = fxData.rates.EUR; return; }
+    } catch (e) { /* nächste Adresse probieren, sonst bleibt der letzte Kurs */ }
+  }
+}
+
+function toEUR(value, currency) {
+  return currency === "USD" ? value * eurPerUsd : value;
+}
+
 async function fetchStocks() {
-  // USD/EUR-Kurs für die US-Aktien (Stooq liefert US-Kurse in USD, DE-Kurse in EUR)
-  let eurPerUsd = 0.92;
-  try {
-    const fx = await fetch("https://api.frankfurter.app/latest?from=USD&to=EUR");
-    const fxData = await fx.json();
-    if (fxData.rates && fxData.rates.EUR) eurPerUsd = fxData.rates.EUR;
-  } catch (e) { /* Fallback-Kurs 0,86 bleibt */ }
-
-  const symbols = ASSETS.filter(a => a.type === "stock").map(a => a.stooq).join(",");
-  const res = await fetch(`https://stooq.com/q/l/?s=${symbols}&f=sd2t2ohlcv&h&e=csv`);
-  if (!res.ok) throw new Error("Stooq HTTP " + res.status);
-  const text = await res.text();
-  const lines = text.trim().split("\n").slice(1); // Kopfzeile weg
-  for (const line of lines) {
-    const cols = line.split(",");
-    const sym = (cols[0] || "").toUpperCase(); // z.B. AAPL.US
-    const close = parseFloat(cols[6]);
-    if (!sym || isNaN(close)) continue;
-    const asset = ASSETS.find(a => a.stooq.toUpperCase() === sym);
-    if (!asset) continue;
-    const priceEUR = asset.stooq.endsWith(".us") ? close * eurPerUsd : close;
-    prices[asset.symbol] = { price: priceEUR, live: true };
+  if (Date.now() - lastStockFetch < STOCK_MIN_INTERVAL_MS) return;
+  await fetchFx();
+  const stocks = ASSETS.filter(a => a.type === "stock");
+  let missing = stocks.map(a => a.symbol);
+  // Ein Spark-Abruf liefert alle Symbole auf einmal; fehlende Symbole beim nächsten Versuch erneut
+  for (let attempt = 0; attempt < 2 && missing.length; attempt++) {
+    const url = "https://query1.finance.yahoo.com/v7/finance/spark?interval=5m&range=1d&symbols=" +
+      missing.map(s => YAHOO_SYMBOL[s]).join(",") + "&_=" + Date.now();
+    let result;
+    try {
+      result = await fetchYahoo(url, j => j && j.spark && Array.isArray(j.spark.result));
+    } catch (e) { console.warn("Aktien-Kurse fehlgeschlagen:", e); break; }
+    for (const r of result.json.spark.result) {
+      const meta = r.response && r.response[0] && r.response[0].meta;
+      const sym = Object.keys(YAHOO_SYMBOL).find(k => YAHOO_SYMBOL[k] === r.symbol);
+      if (!sym || !meta || typeof meta.regularMarketPrice !== "number") continue;
+      const prev = meta.previousClose || meta.chartPreviousClose;
+      const change = typeof meta.regularMarketChangePercent === "number" ? meta.regularMarketChangePercent
+        : prev ? (meta.regularMarketPrice - prev) / prev * 100 : null;
+      stockQuotes[sym] = {
+        price: toEUR(meta.regularMarketPrice, meta.currency),
+        change24h: change,
+        at: Date.now(),
+        marketTime: meta.regularMarketTime ? meta.regularMarketTime * 1000 : null,
+        source: result.source,
+      };
+      missing = missing.filter(s => s !== sym);
+    }
   }
+  if (missing.length < stocks.length) {
+    lastStockFetch = Date.now();
+    try { localStorage.setItem(QUOTES_KEY, JSON.stringify(stockQuotes)); } catch (e) { /* egal */ }
+  }
+  if (missing.length === stocks.length) throw new Error("Keine Live-Quelle für Aktien erreichbar");
 }
 
-function setSimulatedStockPrices() {
+// Aktienpreise setzen: frischer Live-Kurs (< 15 Min.), sonst letzter echter
+// Kurs (< 24 Std., als „zuletzt live“ gekennzeichnet), sonst simulierter Fallback
+function applyStockPrices() {
   for (const a of ASSETS.filter(x => x.type === "stock")) {
-    prices[a.symbol] = { price: simPrice(a), live: false, simulated: true };
+    const q = stockQuotes[a.symbol];
+    const age = q ? Date.now() - q.at : Infinity;
+    if (age < LAST_REAL_MAX_AGE_MS) {
+      prices[a.symbol] = { price: q.price, live: age < LIVE_MAX_AGE_MS, real: true, change24h: q.change24h, source: q.source, at: q.at };
+    } else {
+      prices[a.symbol] = { price: simPrice(a), live: false, simulated: true };
+    }
   }
 }
+
+let refreshing = false;
+let retryTimer = null;
 
 async function refreshPrices() {
   const statusEl = document.getElementById("price-status");
-  setSimulatedStockPrices(); // wird überschrieben, falls Stooq doch live liefert
-  let liveCrypto = false, liveStocks = false;
-  try { await fetchCrypto(); liveCrypto = true; } catch (e) { console.warn("Krypto-Kurse fehlgeschlagen:", e); }
-  try { await fetchStocks(); liveStocks = true; } catch (e) { console.warn("Aktien-Kurse fehlgeschlagen:", e); }
+  if (refreshing) return;
+  refreshing = true;
+  statusEl.textContent = "Kurse werden aktualisiert …";
+  try {
+    await Promise.all([
+      fetchCrypto().catch(e => console.warn("Krypto-Kurse fehlgeschlagen:", e)),
+      fetchStocks().catch(e => console.warn("Aktien-Kurse fehlgeschlagen:", e)),
+    ]);
+  } finally { refreshing = false; }
+  applyStockPrices();
+  // Aktien nicht frisch live? Dann bald erneut probieren (Proxy ist wackelig)
+  const stockFresh = ASSETS.some(a => a.type === "stock" && prices[a.symbol].live);
+  if (!stockFresh && !retryTimer) retryTimer = setTimeout(() => { retryTimer = null; refreshPrices(); }, STOCK_RETRY_MS);
 
   // Fallback für alles, was nicht live kam
   for (const a of ASSETS) {
@@ -707,7 +810,7 @@ setupConfirm("reset-game-btn",
 
 // Start: Fallback-Preise sofort anzeigen, dann Live-Kurse holen
 for (const a of ASSETS) prices[a.symbol] = { price: a.fallback, live: false };
-setSimulatedStockPrices();
+applyStockPrices();
 saveState();
 render();
 refreshPrices();
