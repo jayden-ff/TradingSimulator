@@ -245,9 +245,17 @@ function lineChart(series, opts = {}) {
   let tMin = Math.min(...all.map(p => p.t)), tMax = Math.max(...all.map(p => p.t));
   let vMin = Math.min(...all.map(p => p.v)), vMax = Math.max(...all.map(p => p.v));
   if (opts.baseline != null) { vMin = Math.min(vMin, opts.baseline); vMax = Math.max(vMax, opts.baseline); }
-  if (vMax === vMin) { vMax += Math.abs(vMax) * 0.01 || 1; vMin -= Math.abs(vMin) * 0.01 || 1; }
   if (tMax === tMin) tMax = tMin + 1;
-  const pad = (vMax - vMin) * 0.08; vMin -= pad; vMax += pad;
+  if (opts.minSpan && vMax - vMin < opts.minSpan) {
+    // Mindest-Spanne: kleine Änderungen (z. B. ein paar Cent) sollen nicht
+    // auf die volle Chart-Höhe aufgeblasen werden. Achse um den Startwert.
+    const mid = opts.baseline != null ? opts.baseline : (vMax + vMin) / 2;
+    vMin = Math.min(vMin, mid - opts.minSpan / 2);
+    vMax = Math.max(vMax, mid + opts.minSpan / 2);
+  } else {
+    if (vMax === vMin) { vMax += Math.abs(vMax) * 0.01 || 1; vMin -= Math.abs(vMin) * 0.01 || 1; }
+    const pad = (vMax - vMin) * 0.08; vMin -= pad; vMax += pad;
+  }
   const x = t => padL + (t - tMin) / (tMax - tMin) * (W - padL - padR);
   const y = v => padT + (1 - (v - vMin) / (vMax - vMin)) * (H - padT - padB);
 
@@ -283,7 +291,12 @@ function renderPortfolioChart() {
     points: state.players[key].history,
   }));
   const el = document.getElementById("portfolio-chart");
-  el.innerHTML = lineChart(series, { baseline: START_CAPITAL, ariaLabel: "Portfolio-Verlauf beider Spieler", width: el.clientWidth });
+  // Achse mindestens ±0,25 % (= ±25 €) um das Startkapital
+  el.innerHTML = lineChart(series, { baseline: START_CAPITAL, minSpan: START_CAPITAL * 0.005, ariaLabel: "Portfolio-Verlauf beider Spieler", width: el.clientWidth });
+  const pts = series.flatMap(s => s.points);
+  const maxDiff = pts.reduce((m, p) => Math.max(m, Math.abs(p.v - START_CAPITAL)), 0);
+  const hint = document.getElementById("portfolio-flat");
+  hint.hidden = !(pts.length >= 2 && maxDiff < 0.01);
 }
 
 // ---------- Kursverlauf pro Asset ----------

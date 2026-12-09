@@ -30,7 +30,9 @@ veröffentlichen (Settings → Pages → Branch `main`, Ordner `/ (root)`).
 - **Portfolio-Verlauf:** Der Gesamtwert beider Spieler wird bei jeder
   Kursaktualisierung (höchstens ein Punkt pro Minute) im Browser gespeichert
   und als Linien-Chart angezeigt (eigenes SVG, keine Bibliothek). Bei mehr als
-  600 Punkten werden ältere Punkte ausgedünnt.
+  600 Punkten werden ältere Punkte ausgedünnt. Die Y-Achse zeigt mindestens
+  ±25 € um das Startkapital, damit Cent-Änderungen nicht riesig wirken; ohne
+  jede Wertänderung erscheint ein Hinweis.
 - **Kursverlauf pro Asset:** Klick auf einen Asset-Namen öffnet einen
   Preis-Chart (24 Std. / 7 Tage / 30 Tage).
   - Krypto: echte Verlaufswerte über CoinGecko
